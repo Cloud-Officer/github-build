@@ -15,13 +15,28 @@ module GHB
     # Flags removed from the CLI that may still linger in a downstream repo's persisted build.yml header.
     REMOVED_FLAGS = %w[--mono_repo --options-elasticsearch --skip_dependabot --only_dependabot --skip_codeql].freeze
     REMOVED_VALUE_FLAGS = %w[--options-elasticsearch].freeze
+    ASG_ROLLOUT_ENVIRONMENT = /\A(?:beta|rc|prod)\d+\z/
+    ASG_ROLLOUT_INSTANCE = /\A(?:api|grpc|worker|ml)\z/
     private_constant :ARGS_COMMENT_PREFIX
     private_constant :EPHEMERAL_FLAGS
     private_constant :REMOVED_FLAGS
     private_constant :REMOVED_VALUE_FLAGS
+    private_constant :ASG_ROLLOUT_ENVIRONMENT
+    private_constant :ASG_ROLLOUT_INSTANCE
+
+    def self.checked_list(value, pattern, flag, expected)
+      items = value.split(',').map(&:strip)
+      items.reject!(&:empty?)
+      invalid = items.grep_v(pattern)
+      raise(ConfigError, "Invalid #{flag} value '#{invalid.join(', ')}': expected #{expected}") unless invalid.empty? && !items.empty?
+
+      items.uniq
+    end
 
     def initialize(argv = [])
       @application_name = Dir.pwd.split('/').last.split('-').last
+      @asg_rollout_environments = []
+      @asg_rollout_instances = nil
       @argv = argv.empty? ? args_from_file(DEFAULT_BUILD_FILE) : argv.dup
       @original_argv = @argv.reject { |arg| EPHEMERAL_FLAGS.include?(arg) }
       @build_file = DEFAULT_BUILD_FILE
@@ -48,12 +63,16 @@ module GHB
       setup_parser
     end
 
-    attr_reader :application_name, :build_file, :excluded_folders, :force_codedeploy_setup, :get_ignored_folders, :gitignore_config_file, :ignored_linters, :languages_config_file, :linters_config_file, :options_config_files, :organization, :original_argv, :relaxed_version_keys, :skip_gitignore, :skip_license_check, :skip_repository_settings, :skip_semgrep, :skip_slack, :strict_version_check, :sync_required_status_checks, :test_shards
+    attr_reader :application_name, :asg_rollout_environments, :build_file, :excluded_folders, :force_codedeploy_setup, :get_ignored_folders, :gitignore_config_file, :ignored_linters, :languages_config_file, :linters_config_file, :options_config_files, :organization, :original_argv, :relaxed_version_keys, :skip_gitignore, :skip_license_check, :skip_repository_settings, :skip_semgrep, :skip_slack, :strict_version_check, :sync_required_status_checks, :test_shards
 
     def parse
       @parser.parse!(@argv)
 
       self
+    end
+
+    def asg_rollout_instances
+      @asg_rollout_instances || [@application_name]
     end
 
     def strict_version_check_for?(key)
@@ -157,6 +176,14 @@ module GHB
     def setup_behavior_options
       @parser.on('', '--application_name application_name', 'Name of the CodeDeploy application') do |application_name|
         @application_name = application_name
+      end
+
+      @parser.on('', '--asg_rollout_environments environments', 'After each CodeDeploy deploy, roll out the auto scaling groups of these environments through deploy-runner, e.g. beta1,rc5,prod3') do |environments|
+        @asg_rollout_environments = Options.checked_list(environments, ASG_ROLLOUT_ENVIRONMENT, '--asg_rollout_environments', 'beta1, rc5 or prod3')
+      end
+
+      @parser.on('', '--asg_rollout_instances instances', 'Instances whose standalone AMI is built and auto scaling group rolled out (default: the CodeDeploy application name)') do |instances|
+        @asg_rollout_instances = Options.checked_list(instances, ASG_ROLLOUT_INSTANCE, '--asg_rollout_instances', 'api, grpc, worker or ml')
       end
 
       @parser.on('', '--organization organization', 'GitHub organization') do |organization|

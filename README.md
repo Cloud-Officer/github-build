@@ -67,6 +67,10 @@ options
         --options-opensearch file    Path to OpenSearch options file
         --application_name application_name
                                      Name of the CodeDeploy application
+        --asg_rollout_environments environments
+                                     After each CodeDeploy deploy, roll out the auto scaling groups of these environments through deploy-runner, e.g. beta1,rc5,prod3
+        --asg_rollout_instances instances
+                                     Instances whose standalone AMI is built and auto scaling group rolled out (default: the CodeDeploy application name)
         --organization organization  GitHub organization
         --force_codedeploy_setup     Force executing the setup step in CodeDeploy even if not technically required
         --get_ignored_folders        Output ignored folders as JSON and exit
@@ -146,6 +150,20 @@ To change the persisted arguments, either:
 One-shot flags are never persisted: `--sync_required_status_checks` is stripped from the saved comment so it only
 applies to the run where it is passed. Flags on the tool's removed-options list — options that were dropped from the
 CLI — are stripped from a saved header with a warning on the next run, so old headers self-heal instead of failing.
+
+### Auto Scaling Group Rollout
+
+With `appspec.yml`, `--asg_rollout_environments` adds a step after each environment's CodeDeploy deploy that builds
+the AMIs of the standalone instances and rolls the auto scaling groups out through the account's `deploy-runner`
+CodeBuild project (`cloud-officer/ci-actions/codedeploy/asg-rollout`). Each environment goes to the deploy job of its
+tier: `beta1` and `beta2` run in `Beta Deploy`, one after the other, and `prod3` in `Prod Deploy`.
+`--asg_rollout_instances` lists the instances to build and roll (`api`, `grpc`, `worker`, `ml`) and defaults to the
+CodeDeploy application name. The step uses the AWS credentials of the other deploy steps, which must be allowed to
+start and follow `deploy-runner` builds (the `ci` policy of the aws repository's codedeploy stack).
+
+```bash
+github-build --asg_rollout_environments beta1,prod3 --asg_rollout_instances api,worker
+```
 
 ### Test Shards
 

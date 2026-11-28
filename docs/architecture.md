@@ -189,6 +189,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Attributes:**
 
 - `application_name`: CodeDeploy application name
+- `asg_rollout_environments` / `asg_rollout_instances`: Environments (`beta1`, `rc5`, `prod3`) whose auto scaling groups the deploy jobs roll out through `deploy-runner`, and the instances to roll (`api`, `grpc`, `worker`, `ml`; default `[application_name]`), validated by `Options.checked_list`
 - `build_file`: Path to output workflow file
 - `excluded_folders`: Folders to ignore during detection
 - `force_codedeploy_setup`: Force CodeDeploy setup regardless of detection
@@ -488,6 +489,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `initialize(context:, code_deploy_pre_steps:)`: Accepts a `GHB::BuildContext` and the collected pre-deployment steps
 - `build`: Creates CodeDeploy packaging and per-environment deployment jobs
+- `build_rollout_steps`: Appends one `<Tier> ASG Rollout (<environment>)` step running `cloud-officer/ci-actions/codedeploy/asg-rollout` with `GHB.secrets(:aws)`, the environment and `asg_rollout_instances` to the deploy job of each `--asg_rollout_environments` entry's tier; without the option the deploy jobs keep their single step
 
 ### GHB::VercelJobBuilder
 
