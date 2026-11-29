@@ -75,6 +75,49 @@ RSpec.describe(GHB::Options) do
       expect(options.organization).to(eq('MyOrg'))
     end
 
+    it 'defaults to no auto scaling group rollout' do
+      expect(described_class.new([]).parse.asg_rollout_environments).to(eq([]))
+    end
+
+    it 'parses --asg_rollout_environments' do
+      options = described_class.new(['--asg_rollout_environments', 'beta1, prod3,beta1']).parse
+
+      expect(options.asg_rollout_environments).to(eq(%w[beta1 prod3]))
+    end
+
+    it 'rolls the CodeDeploy application out by default' do
+      options = described_class.new(['--application_name', 'worker']).parse
+
+      expect(options.asg_rollout_instances).to(eq(['worker']))
+    end
+
+    it 'parses --asg_rollout_instances' do
+      options = described_class.new(['--asg_rollout_instances', 'api,worker']).parse
+
+      expect(options.asg_rollout_instances).to(eq(%w[api worker]))
+    end
+
+    it 'persists the rollout options in the workflow header' do
+      options = described_class.new(['--asg_rollout_environments', 'beta1', '--asg_rollout_instances', 'api']).parse
+
+      expect(Shellwords.split(options.args_comment.delete_prefix('# github-build'))).to(eq(%w[--asg_rollout_environments beta1 --asg_rollout_instances api]))
+    end
+
+    it 'rejects an environment deploy-runner refuses' do
+      expect { described_class.new(['--asg_rollout_environments', 'beta1,dev1']).parse }
+        .to(raise_error(GHB::ConfigError, "Invalid --asg_rollout_environments value 'dev1': expected beta1, rc5 or prod3"))
+    end
+
+    it 'rejects an instance deploy-runner refuses' do
+      expect { described_class.new(['--asg_rollout_instances', 'macos']).parse }
+        .to(raise_error(GHB::ConfigError, /Invalid --asg_rollout_instances value 'macos'/))
+    end
+
+    it 'rejects an empty rollout list' do
+      expect { described_class.new(['--asg_rollout_environments', ',']).parse }
+        .to(raise_error(GHB::ConfigError, /Invalid --asg_rollout_environments value ''/))
+    end
+
     it 'defaults --test_shards to no sharding' do
       expect(described_class.new([]).parse.test_shards).to(eq({}))
     end

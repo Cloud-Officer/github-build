@@ -89,6 +89,19 @@ module GHB
               )
             )
           end
+
+          build_rollout_steps(job, environment)
+        end
+      end
+    end
+
+    def build_rollout_steps(job, tier)
+      environments = @options.asg_rollout_environments.select { |name| name.delete_suffix(name[/\d+\z/]) == tier }
+
+      environments.each do |name|
+        job.carry_step("#{tier.capitalize} ASG Rollout (#{name})") do |step|
+          step.do_uses("cloud-officer/ci-actions/codedeploy/asg-rollout@#{CI_ACTIONS_VERSION}")
+          step.default_with(GHB.secrets(:aws).merge(environment: name, instances: @options.asg_rollout_instances.join(',')))
         end
       end
     end

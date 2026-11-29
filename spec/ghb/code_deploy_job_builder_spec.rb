@@ -35,7 +35,7 @@ RSpec.describe(GHB::CodeDeployJobBuilder) do
 
     context 'when appspec.yml exists' do
       let(:options) do
-        instance_double(GHB::Options, application_name: 'myapp')
+        instance_double(GHB::Options, application_name: 'myapp', asg_rollout_environments: [], asg_rollout_instances: ['myapp'])
       end
 
       before do
@@ -244,6 +244,39 @@ RSpec.describe(GHB::CodeDeployJobBuilder) do
         beta_step = new_workflow.jobs[:beta_deploy].steps.first
         expect(beta_step.with[:'aws-access-key-id']).to(eq('${{secrets.CUSTOM_KEY}}'))
         expect(beta_step.with[:'aws-region']).to(eq('us-west-2'))
+      end
+
+      it 'adds no rollout step without --asg_rollout_environments' do
+        described_class.new(context: GHB::BuildContext.new(options: options, old_workflow: old_workflow, new_workflow: new_workflow), code_deploy_pre_steps: code_deploy_pre_steps).build
+
+        expect(%i[beta_deploy rc_deploy prod_deploy].map { |id| new_workflow.jobs[id].steps.length }).to(eq([1, 1, 1]))
+      end
+    end
+
+    context 'with --asg_rollout_environments' do
+      let(:options) do
+        instance_double(GHB::Options, application_name: 'api', asg_rollout_environments: %w[beta1 beta2 prod3], asg_rollout_instances: %w[api worker])
+      end
+
+      before do
+        allow(File).to(receive(:exist?).with('appspec.yml').and_return(true))
+        new_workflow.do_job(:variables) { do_name('Variables') }
+        described_class.new(context: GHB::BuildContext.new(options: options, old_workflow: old_workflow, new_workflow: new_workflow), code_deploy_pre_steps: code_deploy_pre_steps).build
+      end
+
+      def step_names(job_id)
+        new_workflow.jobs[job_id].steps.map(&:name)
+      end
+
+      it 'rolls each environment out after the CodeDeploy deploy of its tier' do
+        expect([step_names(:beta_deploy), step_names(:rc_deploy), step_names(:prod_deploy)])
+          .to(eq([['Beta Deploy', 'Beta ASG Rollout (beta1)', 'Beta ASG Rollout (beta2)'], ['Rc Deploy'], ['Prod Deploy', 'Prod ASG Rollout (prod3)']]))
+      end
+
+      it 'runs the asg-rollout action with the environment, the instances and the AWS credentials' do
+        step = new_workflow.jobs[:prod_deploy].steps.last
+
+        expect([step.uses, step.with]).to(match([start_with('cloud-officer/ci-actions/codedeploy/asg-rollout@'), GHB.secrets(:aws).merge(environment: 'prod3', instances: 'api,worker')]))
       end
     end
   end
