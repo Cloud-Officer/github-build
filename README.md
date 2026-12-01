@@ -79,6 +79,7 @@ options
         --no_strict_version_check [keys]
                                      Do not auto-update when VERSION options do not match recommended defaults; optionally only for a comma separated list of languages or services, e.g. php,mysql
         --test_shards test_shards    Split unit tests into parallel jobs, e.g. test=4,test:system=2,jest=3 (keys: test, test:system, jest)
+        --xcode_cloud_publish        On a version tag, publish the notarized macOS application Xcode Cloud built to AWS S3
         --sync_required_status_checks
                                      When branch protection requires checks that are no longer generated, overwrite the remote check list with the expected one without asking (useful when renaming jobs/matrix values)
         --skip_semgrep               Skip Semgrep
@@ -163,6 +164,24 @@ start and follow `deploy-runner` builds (the `ci` policy of the aws repository's
 
 ```bash
 github-build --asg_rollout_environments beta1,prod3 --asg_rollout_instances api,worker
+```
+
+### Xcode Cloud Publish
+
+`--xcode_cloud_publish` adds a `macOS Publish` job that runs on tags, after the other jobs. For a version tag (`3.13`)
+it waits for the Xcode Cloud build, verifies the notarized application and uploads it with its SHA-256 to
+`s3://<bucket>/<repository>/<tag>/` (`cloud-officer/ci-actions/xcode-cloud/publish`). The job is skipped until
+`XCODE_CLOUD_BUCKET` is set, and clearing it switches the job off again.
+
+| Setting | Kind | Value |
+| --- | --- | --- |
+| `XCODE_CLOUD_BUCKET` | Variable | S3 bucket |
+| `APPLE_TEAM_ID` | Variable | Apple team that signs the application |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_PRIVATE_KEY` | Secret | App Store Connect API key that can read Xcode Cloud builds |
+| `AWS_ROLE_TO_ASSUME`, `AWS_DEFAULT_REGION` | Variable, secret | AWS role and region, as for the other deploy jobs |
+
+```bash
+github-build --xcode_cloud_publish
 ```
 
 ### Test Shards

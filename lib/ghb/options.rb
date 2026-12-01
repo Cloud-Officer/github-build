@@ -59,11 +59,12 @@ module GHB
       @relaxed_version_keys = []
       @sync_required_status_checks = false
       @test_shards = {}
+      @xcode_cloud_publish = false
 
       setup_parser
     end
 
-    attr_reader :application_name, :asg_rollout_environments, :build_file, :excluded_folders, :force_codedeploy_setup, :get_ignored_folders, :gitignore_config_file, :ignored_linters, :languages_config_file, :linters_config_file, :options_config_files, :organization, :original_argv, :relaxed_version_keys, :skip_gitignore, :skip_license_check, :skip_repository_settings, :skip_semgrep, :skip_slack, :strict_version_check, :sync_required_status_checks, :test_shards
+    attr_reader :application_name, :asg_rollout_environments, :build_file, :excluded_folders, :force_codedeploy_setup, :get_ignored_folders, :gitignore_config_file, :ignored_linters, :languages_config_file, :linters_config_file, :options_config_files, :organization, :original_argv, :relaxed_version_keys, :skip_gitignore, :skip_license_check, :skip_repository_settings, :skip_semgrep, :skip_slack, :strict_version_check, :sync_required_status_checks, :test_shards, :xcode_cloud_publish
 
     def parse
       @parser.parse!(@argv)
@@ -217,6 +218,10 @@ module GHB
 
       @parser.on('', '--test_shards test_shards', "Split unit tests into parallel jobs, e.g. test=4,test:system=2,jest=3 (keys: #{TestShards::KEYS.join(', ')})") do |test_shards|
         @test_shards = TestShards.parse(test_shards)
+      end
+
+      @parser.on('', '--xcode_cloud_publish', 'On a version tag, publish the notarized macOS application Xcode Cloud built to AWS S3') do
+        @xcode_cloud_publish = true
       end
 
       @parser.on('', '--sync_required_status_checks', 'When branch protection requires checks that are no longer generated, overwrite the remote check list with the expected one without asking (useful when renaming jobs/matrix values)') do

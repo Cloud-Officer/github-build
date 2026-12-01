@@ -18,7 +18,7 @@ flowchart TD
     APP --> CTX["GHB::BuildContext<br>options, old/new workflow, file cache, submodules"]
     CTX --> BUILDERS
     CTX --> MANAGERS
-    APP --> BUILDERS["Job builders<br>VariablesJobBuilder, LinterJobBuilder, LicensesJobBuilder,<br>LanguageJobBuilder, DockerBuildJobBuilder, CodeDeployJobBuilder,<br>VercelJobBuilder, AwsJobBuilder, SlackJobBuilder,<br>PhpPackagesBuilder"]
+    APP --> BUILDERS["Job builders<br>VariablesJobBuilder, LinterJobBuilder, LicensesJobBuilder,<br>LanguageJobBuilder, DockerBuildJobBuilder, CodeDeployJobBuilder,<br>VercelJobBuilder, AwsJobBuilder, XcodeCloudJobBuilder,<br>SlackJobBuilder, PhpPackagesBuilder"]
     APP --> MANAGERS["Post-generation managers<br>DependabotManager, DockerhubManager, AutoApproveManager,<br>GitignoreManager, RepositoryConfigurator"]
     BUILDERS --> MIXINS["Shared mixins<br>GHB::FileScanner, GHB::LinterIgnoreRenderer"]
     MANAGERS --> MIXINS
@@ -42,7 +42,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 1. The CLI entry point (`bin/github-build.rb`) instantiates `GHB::Application`
 2. `Application` parses command-line options via `GHB::Options` and validates configuration
 3. `Application` bundles the shared inputs (options, old/new workflow, file cache, submodules) into an immutable `GHB::BuildContext` that is passed to every builder
-4. `Application` delegates workflow generation to specialized builders: `VariablesJobBuilder`, `LinterJobBuilder`, `LicensesJobBuilder`, `LanguageJobBuilder`, `DockerBuildJobBuilder`, `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `SlackJobBuilder`, and `PhpPackagesBuilder` (which rewrites the PHP jobs built before it)
+4. `Application` delegates workflow generation to specialized builders: `VariablesJobBuilder`, `LinterJobBuilder`, `LicensesJobBuilder`, `LanguageJobBuilder`, `DockerBuildJobBuilder`, `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder`, `SlackJobBuilder`, and `PhpPackagesBuilder` (which rewrites the PHP jobs built before it)
 5. Post-generation managers handle output: `DependabotManager`, `AutoApproveManager`, `DockerhubManager`, `GitignoreManager`, and `RepositoryConfigurator`
 6. `GitignoreManager` delegates pure rule logic (template detection, content transforms) to `GHB::GitignoreRules`
 7. `FileScanner` mixin provides shared pure-Ruby file operations to builders that need file pattern matching
@@ -126,7 +126,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `validate_option_entries(data, relative_path)`: Validates option config entries
 - `workflow_read`: Reads existing workflow YAML file
 - `workflow_set_defaults`: Sets workflow defaults from existing or new values. The workflow-level `permissions:` default is `{ contents: read }`; a block that exactly matches a superseded generator default (`contents: read` with `pull-requests: read` or `write`) is upgraded to it on regeneration, while any other user-tailored block is kept
-- `collect_required_status_checks`: Collects status checks from generated jobs for branch protection through `GHB::CheckNames.for_job`, so matrix jobs become the per-combination check names GitHub actually creates (`Job (ubuntu-latest, 3.3)`); a job whose names cannot be resolved statically is warned about and skipped. Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder` and `SlackJobBuilder` run, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must not block a merge
+- `collect_required_status_checks`: Collects status checks from generated jobs for branch protection through `GHB::CheckNames.for_job`, so matrix jobs become the per-combination check names GitHub actually creates (`Job (ubuntu-latest, 3.3)`); a job whose names cannot be resolved statically is warned about and skipped. Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder` run, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must not block a merge
 - `generated_env_keys`: The workflow-level env keys this tool owns — every `setup_options` name and `cache_option` of `config/languages.yaml`, every option name of the service options files (`GHB::SERVICES`), and `PhpPackagesBuilder::ENV_KEY`, upcased. Passed to `Workflow#prune_env` so a key the user added by hand is never pruned
 - `workflow_write`: Writes the generated workflow to YAML file, right after `Workflow#adopt_aws_role` and `Workflow#prune_env(generated_env_keys)` have run over every generated job
 
@@ -152,6 +152,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `GHB::CodeDeployJobBuilder`
 - `GHB::VercelJobBuilder`
 - `GHB::AwsJobBuilder`
+- `GHB::XcodeCloudJobBuilder`
 - `GHB::SlackJobBuilder`
 - `GHB::PhpPackagesBuilder`
 - `GHB::DependabotManager`
@@ -210,6 +211,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `relaxed_version_keys`: Language short names or services (`--no_strict_version_check php,mysql`) excluded from that auto-update while the others keep it
 - `sync_required_status_checks`: When branch protection requires checks that are no longer generated, overwrite the remote check list with the expected one without asking (useful when renaming jobs or matrix values). Checks that are only missing are added without it
 - `test_shards`: Hash of shard key (`:test`, `:'test:system'`, `:jest`) to shard count, parsed from `--test_shards test=4,test:system=2,jest=3` by `TestShards.parse`; empty means no sharding
+- `xcode_cloud_publish`: Generate the `macos_publish` job
 
 **Constants:**
 
@@ -521,6 +523,23 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `initialize(context:)`: Accepts a `GHB::BuildContext`
 - `build`: Creates the AWS job if `.aws` file exists
+
+### GHB::XcodeCloudJobBuilder
+
+**Purpose:** Builds the "macOS Publish" job that publishes the notarized application Xcode Cloud built for a version tag.
+
+**Location:** `lib/ghb/xcode_cloud_job_builder.rb`
+
+**Key Components:**
+
+- `initialize(context:)`: Accepts a `GHB::BuildContext`
+- `build`: With `--xcode_cloud_publish`, creates the `macos_publish` job running `cloud-officer/ci-actions/xcode-cloud/publish` on macOS with `GHB.secrets(:aws)` and `PUBLISH_SETTINGS`
+- `build_if_statement`: Runs the job on tags only, when `vars.XCODE_CLOUD_BUCKET` is set, the run was not cancelled and no needed job failed
+
+**Constants:**
+
+- `PUBLISH_SETTINGS`: App Store Connect secrets, Apple team and bucket passed to the action
+- `JOB_TIMEOUT_MINUTES`: Job timeout (60), longer than the action's 45-minute wait for the Xcode Cloud build
 
 ### GHB::SlackJobBuilder
 
@@ -918,7 +937,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 
 **Security Considerations:**
 
-- Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder` and `SlackJobBuilder`, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must never block a merge
+- Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder`, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must never block a merge
 - A wrong expansion is a merge-gate defect in both directions: a name GitHub never reports blocks every PR, and a missing name lets unverified code merge
 
 ### Repository Settings Configuration

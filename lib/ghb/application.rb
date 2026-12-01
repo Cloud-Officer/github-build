@@ -30,6 +30,7 @@ require_relative 'test_shards'
 require_relative 'variables_job_builder'
 require_relative 'vercel_job_builder'
 require_relative 'workflow/workflow'
+require_relative 'xcode_cloud_job_builder'
 
 module GHB
   # Represents an instance of an application. This is the entry point for all invocations from the command line.
@@ -101,6 +102,7 @@ module GHB
       VercelJobBuilder.new(context: context).build
 
       AwsJobBuilder.new(context: context).build
+      XcodeCloudJobBuilder.new(context: context).build
       SlackJobBuilder.new(context: context).build
       PhpPackagesBuilder.new(context: context).build
 
