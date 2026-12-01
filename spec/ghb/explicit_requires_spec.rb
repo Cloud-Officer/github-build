@@ -32,7 +32,8 @@ GUARDED_FILES = {
   variables_job_builder: %i[ghb_root],
   vercel_job_builder: %i[ghb_root],
   'workflow/step': %i[deep_dup],
-  'workflow/workflow': %i[active_support fileutils ghb_root psych]
+  'workflow/workflow': %i[active_support fileutils ghb_root psych],
+  xcode_cloud_job_builder: %i[ghb_root]
 }.freeze
 
 # Source markers that mean a file uses each guarded library.

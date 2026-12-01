@@ -91,6 +91,16 @@ RSpec.describe(GHB::Options) do
       expect(options.asg_rollout_instances).to(eq(['worker']))
     end
 
+    it 'publishes nothing from Xcode Cloud by default' do
+      expect(described_class.new([]).parse.xcode_cloud_publish).to(be(false))
+    end
+
+    it 'parses and persists --xcode_cloud_publish' do
+      options = described_class.new(['--xcode_cloud_publish']).parse
+
+      expect([options.xcode_cloud_publish, options.args_comment]).to(eq([true, "# github-build --xcode_cloud_publish\n"]))
+    end
+
     it 'parses --asg_rollout_instances' do
       options = described_class.new(['--asg_rollout_instances', 'api,worker']).parse
 

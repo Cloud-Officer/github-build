@@ -42,6 +42,7 @@ require_relative '../lib/ghb/workflow/copyable_properties'
 require_relative '../lib/ghb/workflow/job'
 require_relative '../lib/ghb/workflow/step'
 require_relative '../lib/ghb/workflow/workflow'
+require_relative '../lib/ghb/xcode_cloud_job_builder'
 
 RSpec.configure do |config|
   # Enable flags like --only-failures and --next-failure
