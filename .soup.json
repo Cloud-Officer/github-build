@@ -314,11 +314,11 @@
   "Ruby:psych": {
     "language": "Ruby",
     "package": "psych",
-    "version": "5.5.0",
+    "version": "5.5.1",
     "license": "MIT",
     "description": "Psych is a YAML parser and emitter",
     "website": "https://github.com/ruby/psych",
-    "last_verified_at": "2026-05-22",
+    "last_verified_at": "2026-12-02",
     "risk_level": "Low",
     "requirements": "YAML parser for the config files and existing workflows, and emitter for the generated workflows",
     "verification_reasoning": "Ruby standard library gem maintained by the Ruby core team"
@@ -326,11 +326,11 @@
   "Ruby:public_suffix": {
     "language": "Ruby",
     "package": "public_suffix",
-    "version": "7.0.5",
+    "version": "7.1.0",
     "license": "MIT",
     "description": "PublicSuffix can parse and decompose a domain name into top level domain, domain and subdomains.",
     "website": "https://simonecarletti.com/code/publicsuffix-ruby",
-    "last_verified_at": "2026-05-22",
+    "last_verified_at": "2026-12-02",
     "risk_level": "Low",
     "requirements": "Dependency",
     "verification_reasoning": "Dependency"
