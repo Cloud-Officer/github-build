@@ -834,14 +834,14 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **Key Components:**
 
-- Fetches latest versions from official sources (go.dev, nodejs.org, etc.)
+- Fetches latest versions from official sources (go.dev, nodejs.org, etc.); Python and Ruby come from `mise ls-remote`, keeping only stable `X.Y.Z` releases
 - Tracks LTS lines where the upstream distinguishes them: Node.js takes the newest `nodejs.org/dist/index.json` entry whose `lts` field is set (skipping Current releases), and Java takes Adoptium's `most_recent_lts`
 - Updates `config/languages.yaml` with latest language versions
 - Updates `config/options/*.yaml` with latest service versions
 - Uses `yq` for YAML manipulation (always invoked as `yq e --indent=2 ... -i <file>`)
 - `require_version(name, value, min_major)`: Aborts with `::error::could not resolve the latest <name> version` when a lookup resolves to an empty or `null` value, so a failed upstream fetch can never write an empty version into a config file. With the optional `min_major`, also aborts when the resolved major version is below it — used for MongoDB, whose committed major is passed so a bad lookup cannot downgrade it
 
-**Behavior:** Runs under `set -euo pipefail`; because the filter stages (`jq`, `grep`, `sort`, `tail`) exit 0 on empty input, each lookup pipeline ends with `|| true` and is validated by `require_version`. The AWS-first service lookups (Aurora MySQL, ElastiCache Valkey, OpenSearch) still degrade to their public fallback when the AWS CLI is unavailable; MongoDB is resolved from the upstream `mongodb/mongo` tags only, since DocumentDB engine versions are not MongoDB server releases, and an unresolved or unsupported Valkey version degrades to the `latest` tag. Covered by `tests/update_versions.bats`, which stubs `curl`/`aws`/`pyenv`/`rbenv` and runs against a throwaway copy of `config/`.
+**Behavior:** Runs under `set -euo pipefail`; because the filter stages (`jq`, `grep`, `sort`, `tail`) exit 0 on empty input, each lookup pipeline ends with `|| true` and is validated by `require_version`. The AWS-first service lookups (Aurora MySQL, ElastiCache Valkey, OpenSearch) still degrade to their public fallback when the AWS CLI is unavailable; MongoDB is resolved from the upstream `mongodb/mongo` tags only, since DocumentDB engine versions are not MongoDB server releases, and an unresolved or unsupported Valkey version degrades to the `latest` tag. Covered by `tests/update_versions.bats`, which stubs `curl`/`aws`/`mise` and runs against a throwaway copy of `config/`.
 
 ### bump-actions/bump-actions.sh
 

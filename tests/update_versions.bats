@@ -102,18 +102,23 @@ case "$1" in
 esac
 EOF
 
-  cat > "${BIN}/pyenv" <<'EOF'
+  cat > "${BIN}/mise" <<'EOF'
 #!/usr/bin/env bash
-[ -n "${FAKE_PYENV_EMPTY:-}" ] && exit 0
-printf '  3.13.1\n  3.14.0\n  3.14.0rc1\n  anaconda3-2024.02\n'
+[ "$1" = "ls-remote" ] || { echo "unexpected mise command: $*" >&2; exit 1; }
+case "$2" in
+  python)
+    [ -n "${FAKE_MISE_PYTHON_EMPTY:-}" ] && exit 0
+    printf '3.13.1\n3.14.0\n3.14.0rc1\n3.16-dev\n'
+    ;;
+  ruby)
+    [ -n "${FAKE_MISE_RUBY_MISSING:-}" ] && { echo "mise: ruby not found" >&2; exit 1; }
+    printf '3.4.2\n3.5.0\n3.6.0-preview1\n'
+    ;;
+  *) echo "unexpected mise tool: $2" >&2; exit 1 ;;
+esac
 EOF
 
-  cat > "${BIN}/rbenv" <<'EOF'
-#!/usr/bin/env bash
-printf '  3.4.2\n  3.5.0\n  jruby-9.4.5.0\n'
-EOF
-
-  chmod +x "${BIN}/curl" "${BIN}/aws" "${BIN}/pyenv" "${BIN}/rbenv"
+  chmod +x "${BIN}/curl" "${BIN}/aws" "${BIN}/mise"
 }
 
 # Read an option value back out of a config file.
@@ -236,8 +241,8 @@ value_of() {
 }
 
 @test "a lookup whose filters yield nothing exits non-zero" {
-  # pyenv succeeds but grep/sort/tail produce no version.
-  FAKE_PYENV_EMPTY=1 run "${SCRIPT}"
+  # mise succeeds but grep/sort/tail produce no version.
+  FAKE_MISE_PYTHON_EMPTY=1 run "${SCRIPT}"
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"could not resolve the latest Python version"* ]]
   [ "$(value_of config/languages.yaml python.setup_options python-version)" != "" ]
@@ -305,9 +310,7 @@ EOF
 }
 
 @test "an unavailable lookup tool exits non-zero rather than blanking the version" {
-  printf '#!/usr/bin/env bash\necho "rbenv: command not found" >&2\nexit 127\n' > "${BIN}/rbenv"
-  chmod +x "${BIN}/rbenv"
-  run "${SCRIPT}"
+  FAKE_MISE_RUBY_MISSING=1 run "${SCRIPT}"
   [ "${status}" -ne 0 ]
   [[ "${output}" == *"could not resolve the latest Ruby version"* ]]
 }
