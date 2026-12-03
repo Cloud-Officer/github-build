@@ -57,7 +57,8 @@ jobs:
           "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" \
           "HEAD:${branch}"
 
-        if gh pr view "${branch}" --json state --jq '.state' 2>/dev/null | grep -qx 'OPEN'; then
+        pr_state=$(gh pr view "${branch}" --json state --jq '.state' 2>/dev/null || true)
+        if [ "${pr_state}" = 'OPEN' ]; then
           echo "Existing PR for ${branch} updated in place."
         else
           gh pr create \
