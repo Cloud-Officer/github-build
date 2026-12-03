@@ -36,8 +36,9 @@ module GHB
           # Team handle: org/team-slug
           team_org="${entry%/*}"
           team_slug="${entry#*/}"
-          if gh api "orgs/${team_org}/teams/${team_slug}/memberships/${AUTHOR}" \\
-               --jq '.state' 2>/dev/null | grep -q active; then
+          state=$(gh api "orgs/${team_org}/teams/${team_slug}/memberships/${AUTHOR}" \\
+                    --jq '.state' 2>/dev/null || true)
+          if [ "$state" = "active" ]; then
             is_owner=true
             break
           fi

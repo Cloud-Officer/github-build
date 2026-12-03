@@ -197,7 +197,7 @@ RSpec.describe(GHB::AutoApproveManager) do
 
   # The sandbox is built in bash so the File.write / FileUtils stubs above do not interfere.
   describe 'generated CODEOWNERS check script' do
-    def run_check_script(codeowners:, author:)
+    def run_check_script(codeowners:, author:, team_state: nil)
       manager = described_class.new(auto_approve_workflow: auto_approve_workflow)
       manager.save
       check_step = auto_approve_workflow.jobs[:auto_approve].steps.find { |s| s.name == 'Check if PR author is a code owner' }
@@ -212,6 +212,16 @@ RSpec.describe(GHB::AutoApproveManager) do
           CODEOWNERS_EOF
           export GITHUB_OUTPUT='#{output_path}'
           export AUTHOR='#{author}'
+          mkdir -p '#{dir}/bin'
+          cat > '#{dir}/bin/gh' <<'GH_EOF'
+          #!/usr/bin/env bash
+          [ "$1 $2" = "api orgs/org/teams/owners/memberships/#{author}" ] || exit 2
+          [ -n "$TEAM_STATE" ] || exit 1
+          echo "$TEAM_STATE"
+          GH_EOF
+          chmod +x '#{dir}/bin/gh'
+          export PATH='#{dir}/bin':"$PATH"
+          export TEAM_STATE='#{team_state}'
           cd '#{dir}'
         SH
         stdout_str, status = Open3.capture2e('bash', '-c', "#{prologue}\n#{script}")
@@ -238,6 +248,37 @@ RSpec.describe(GHB::AutoApproveManager) do
 
       expect(exit_status).to(eq(0))
       expect(output).to(include('is_owner=false'))
+    end
+
+    it 'sets is_owner=true when the PR author is an active member of a team on the * line' do # rubocop:disable RSpec/MultipleExpectations
+      exit_status, output, = run_check_script(codeowners: "* @org/owners\n", author: 'alice', team_state: 'active')
+
+      expect(exit_status).to(eq(0))
+      expect(output).to(include('is_owner=true'))
+    end
+
+    it 'sets is_owner=false when the PR author team membership is only pending' do # rubocop:disable RSpec/MultipleExpectations
+      exit_status, output, = run_check_script(codeowners: "* @org/owners\n", author: 'alice', team_state: 'pending')
+
+      expect(exit_status).to(eq(0))
+      expect(output).to(include('is_owner=false'))
+    end
+
+    it 'degrades to is_owner=false (exit 0) when the team membership lookup fails' do # rubocop:disable RSpec/MultipleExpectations
+      exit_status, output, = run_check_script(codeowners: "* @org/owners\n", author: 'alice')
+
+      expect(exit_status).to(eq(0))
+      expect(output).to(include('is_owner=false'))
+    end
+
+    it 'passes shellcheck', if: system('command -v shellcheck > /dev/null 2>&1') do # rubocop:disable RSpec/ExampleLength
+      manager = described_class.new(auto_approve_workflow: auto_approve_workflow)
+      manager.save
+      check_step = auto_approve_workflow.jobs[:auto_approve].steps.find { |s| s.name == 'Check if PR author is a code owner' }
+      script = check_step.run
+      stdout_str, status = Open3.capture2e('shellcheck', '--shell=bash', '-', stdin_data: script)
+
+      expect([status.exitstatus, stdout_str]).to(eq([0, '']))
     end
 
     it 'degrades to is_owner=false (exit 0) when CODEOWNERS is empty' do # rubocop:disable RSpec/MultipleExpectations

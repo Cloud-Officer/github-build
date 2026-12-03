@@ -107,7 +107,7 @@ fi
 valkey_versions=$(curl -fsS https://raw.githubusercontent.com/shogo82148/actions-setup-redis/main/src/versions/valkey.json | jq -r '[.[].version | split(".")[0:2] | join(".")] | unique | .[]' || true)
 valkey_minor=$(echo "${latest_valkey}" | grep -oE '^[0-9]+\.[0-9]+' || true)
 
-if [ -z "${latest_valkey}" ] || [ -z "${valkey_minor}" ] || ! echo "${valkey_versions}" | grep -q "^${valkey_minor}$"; then
+if [ -z "${latest_valkey}" ] || [ -z "${valkey_minor}" ] || ! grep -q "^${valkey_minor}$" <<< "${valkey_versions}"; then
     latest_valkey="latest"
 fi
 
