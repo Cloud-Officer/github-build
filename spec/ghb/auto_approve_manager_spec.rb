@@ -271,7 +271,7 @@ RSpec.describe(GHB::AutoApproveManager) do
       expect(output).to(include('is_owner=false'))
     end
 
-    it 'passes shellcheck' do # rubocop:disable RSpec/ExampleLength
+    it 'passes shellcheck', if: system('command -v shellcheck > /dev/null 2>&1') do # rubocop:disable RSpec/ExampleLength
       manager = described_class.new(auto_approve_workflow: auto_approve_workflow)
       manager.save
       check_step = auto_approve_workflow.jobs[:auto_approve].steps.find { |s| s.name == 'Check if PR author is a code owner' }
