@@ -77,7 +77,7 @@ options
         --ignored_linters ignored_linters
                                      Ignore linter keys in linter config file
         --no_strict_version_check [keys]
-                                     Do not auto-update when VERSION options do not match recommended defaults; optionally only for a comma separated list of languages or services, e.g. php,mysql
+                                     Do not auto-update when VERSION options do not match recommended defaults (a version file still moves to the latest patch of its minor); optionally only for a comma separated list of languages or services, e.g. php,mysql
         --test_shards test_shards    Split unit tests into parallel jobs, e.g. test=4,test:system=2,jest=3 (keys: test, test:system, jest)
         --xcode_cloud_publish        On a version tag, publish the notarized macOS application Xcode Cloud built to AWS S3
         --sync_required_status_checks

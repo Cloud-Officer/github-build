@@ -205,7 +205,7 @@ module GHB
         end
       end
 
-      @parser.on('', '--no_strict_version_check [keys]', 'Do not auto-update when VERSION options do not match recommended defaults; optionally only for a comma separated list of languages or services, e.g. php,mysql') do |keys|
+      @parser.on('', '--no_strict_version_check [keys]', 'Do not auto-update when VERSION options do not match recommended defaults (a version file still moves to the latest patch of its minor); optionally only for a comma separated list of languages or services, e.g. php,mysql') do |keys|
         if keys.nil?
           @strict_version_check = false
         else

@@ -17,6 +17,11 @@
 #   version_files    (array, optional)  - Files that specify the language version (e.g., .go-version,
 #                                         .ruby-version). When present, the version from the file takes
 #                                         precedence over the setup_options value
+#   latest_patches   (array, optional)  - Latest patch of each release line still under security
+#                                         support per endoflife.date, refreshed by
+#                                         bin/update_versions.sh. Under --no_strict_version_check a
+#                                         version file pinned to X.Y.Z moves to the newest X.Y patch
+#                                         listed here instead of being left as is
 #   setup_options    (array, optional)  - Options passed to the GitHub Actions setup action
 #                                         (cloud-officer/ci-actions/setup@v3). Each option has:
 #                                           name:  option name, converted to an uppercase env var
@@ -110,6 +115,9 @@ go:
       package_manager_update: go get -u -t ./... && go mod tidy
   unit_test_framework_name: Testing
   unit_test_framework_default: go test
+  latest_patches:
+    - 1.26.11
+    - 1.27.4
 js:
   short_name: js
   long_name: JavaScript
@@ -191,6 +199,10 @@ js:
       paths:
         - cypress/screenshots
         - cypress/videos
+  latest_patches:
+    - 22.23.5
+    - 24.23.0
+    - 26.14.0
 kotlin:
   short_name: kotlin
   long_name: Kotlin
@@ -364,6 +376,12 @@ php:
       paths:
         - tests/Browser/screenshots
         - tests/Browser/console
+  latest_patches:
+    - 8.2.36
+    - 8.3.37
+    - 8.4.28
+    - 8.5.13
+    - 8.6.0
 proto:
   short_name: proto
   long_name: Protocol Buffer
@@ -441,6 +459,12 @@ python:
       package_manager_update: pip install pip-tools ; pip-compile --resolver=backtracking --upgrade --strip-extras --unsafe-package pip --unsafe-package setuptools --unsafe-package certifi --unsafe-package cuda-bindings --unsafe-package cuda-pathfinder --unsafe-package cuda-toolkit --unsafe-package nvidia-cublas --unsafe-package nvidia-cublas-cu12 --unsafe-package nvidia-cublas-cu13 --unsafe-package nvidia-cuda-cupti --unsafe-package nvidia-cuda-cupti-cu12 --unsafe-package nvidia-cuda-cupti-cu13 --unsafe-package nvidia-cuda-nvrtc --unsafe-package nvidia-cuda-nvrtc-cu12 --unsafe-package nvidia-cuda-nvrtc-cu13 --unsafe-package nvidia-cuda-runtime --unsafe-package nvidia-cuda-runtime-cu12 --unsafe-package nvidia-cuda-runtime-cu13 --unsafe-package nvidia-cudnn --unsafe-package nvidia-cudnn-cu12 --unsafe-package nvidia-cudnn-cu13 --unsafe-package nvidia-cufft --unsafe-package nvidia-cufft-cu12 --unsafe-package nvidia-cufft-cu13 --unsafe-package nvidia-cufile --unsafe-package nvidia-cufile-cu12 --unsafe-package nvidia-cufile-cu13 --unsafe-package nvidia-curand --unsafe-package nvidia-curand-cu12 --unsafe-package nvidia-curand-cu13 --unsafe-package nvidia-cusolver --unsafe-package nvidia-cusolver-cu12 --unsafe-package nvidia-cusolver-cu13 --unsafe-package nvidia-cusparse --unsafe-package nvidia-cusparse-cu12 --unsafe-package nvidia-cusparse-cu13 --unsafe-package nvidia-cusparselt --unsafe-package nvidia-cusparselt-cu12 --unsafe-package nvidia-cusparselt-cu13 --unsafe-package nvidia-nccl --unsafe-package nvidia-nccl-cu12 --unsafe-package nvidia-nccl-cu13 --unsafe-package nvidia-nvjitlink --unsafe-package nvidia-nvjitlink-cu12 --unsafe-package nvidia-nvjitlink-cu13 --unsafe-package nvidia-nvshmem --unsafe-package nvidia-nvshmem-cu12 --unsafe-package nvidia-nvshmem-cu13 --unsafe-package nvidia-nvtx --unsafe-package nvidia-nvtx-cu12 --unsafe-package nvidia-nvtx-cu13 --unsafe-package triton
   unit_test_framework_name: Coverage
   unit_test_framework_default: coverage run -m unittest
+  latest_patches:
+    - 3.11.18
+    - 3.12.16
+    - 3.13.18
+    - 3.14.10
+    - 3.15.2
 swift:
   short_name: swift
   long_name: Swift
@@ -539,6 +563,10 @@ ruby:
     - marker: test/system
       paths:
         - tmp/screenshots
+  latest_patches:
+    - 3.3.14
+    - 3.4.13
+    - 4.0.10
 # Directories to exclude from file scanning that are NOT package manager install dirs.
 # Combined with install_dirs values from dependency entries to form the complete exclusion list.
 # This combined set is also the single source of truth rendered into each linter

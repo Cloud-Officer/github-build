@@ -21,6 +21,25 @@ function require_version()
   fi
 }
 
+# Latest patch of every release line endoflife.date still lists under security support, read by --no_strict_version_check to bump a pinned version file within its minor.
+function write_patches()
+{
+  local name="$1" language="$2" product="$3" patches
+
+  patches=$(curl -fsS "https://endoflife.date/api/${product}.json" | jq -c --arg today "$(date -u +%F)" '
+    [.[]
+     | select(.eol == false or ((.eol | type) == "string" and .eol > $today))
+     | .latest | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+    | sort_by(split(".") | map(tonumber))' || true)
+
+  if [ -z "${patches}" ] || [ "${patches}" == "[]" ]; then
+    echo "::error::could not resolve the supported ${name} versions" >&2
+    exit 1
+  fi
+
+  PATCHES="${patches}" yq e --indent=2 ".${language}.latest_patches = (env(PATCHES) | ... style=\"\")" -i "${LANGUAGE_FILE}"
+}
+
 # Go
 
 latest=$(curl -fsS "https://go.dev/VERSION?m=text" || true)
@@ -29,6 +48,7 @@ require_version "Go" "${latest_go}"
 export latest_go
 yq e --indent=2 '(.go.setup_options[] | select(.name == "go-version").value) = env(latest_go)' -i "${LANGUAGE_FILE}"
 yq e --indent=2 '(.proto.setup_options[] | select(.name == "go-version").value) = env(latest_go)' -i "${LANGUAGE_FILE}"
+write_patches "Go" "go" "go"
 
 # Node.js (track the latest LTS release, not the newest Current release)
 
@@ -37,6 +57,7 @@ latest_node=${latest#v}
 require_version "Node.js" "${latest_node}"
 export latest_node
 yq e --indent=2 '(.js.setup_options[] | select(.name == "node-version").value) = env(latest_node)' -i "${LANGUAGE_FILE}"
+write_patches "Node.js" "js" "nodejs"
 
 # Java (track the latest LTS major, not a hardcoded interim release or exact patch)
 
@@ -52,6 +73,7 @@ latest_php=$(echo "${releases}" | jq -r 'to_entries | map(.value) | map(select(.
 require_version "PHP" "${latest_php}"
 export latest_php
 yq e --indent=2 '(.php.setup_options[] | select(.name == "php-version").value) = env(latest_php)' -i "${LANGUAGE_FILE}"
+write_patches "PHP" "php" "php"
 
 # Xcode
 
@@ -67,6 +89,7 @@ latest_python=$(mise ls-remote python | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sor
 require_version "Python" "${latest_python}"
 export latest_python
 yq e --indent=2 '(.python.setup_options[] | select(.name == "python-version").value) = env(latest_python)' -i "${LANGUAGE_FILE}"
+write_patches "Python" "python" "python"
 
 # Ruby
 
@@ -74,6 +97,7 @@ latest_ruby=$(mise ls-remote ruby | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V
 require_version "Ruby" "${latest_ruby}"
 export latest_ruby
 yq e --indent=2 '(.ruby.setup_options[] | select(.name == "ruby-version").value) = env(latest_ruby)' -i "${LANGUAGE_FILE}"
+write_patches "Ruby" "ruby" "ruby"
 
 # MongoDB (upstream tags only: DocumentDB engine versions are not MongoDB server releases or mongo image tags)
 

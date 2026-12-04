@@ -78,6 +78,9 @@ case "${url}" in
     printf '[{"version":"8.1.0"},{"version":"7.2.5"}]\n' ;;
   *opensearch-project/OpenSearch/releases*)
     printf '[{"tag_name":"3.8.0"},{"tag_name":"3.7.0"}]\n' ;;
+  *endoflife.date/api/*)
+    # One line per state: future EOL date, eol false, past EOL date, eol true, and a non X.Y.Z latest.
+    printf '[{"cycle":"9.2","latest":"9.2.4","eol":"2999-01-01"},{"cycle":"9.1","latest":"9.1.7","eol":false},{"cycle":"9.0","latest":"9.0.12","eol":"2000-01-01"},{"cycle":"8.9","latest":"8.9.3","eol":true},{"cycle":"10","latest":"10","eol":false}]\n' ;;
   *)
     echo "unexpected url: ${url}" >&2; exit 1 ;;
 esac
@@ -177,6 +180,21 @@ value_of() {
   [ "$(value_of config/options/mysql.yaml options mysql-version)" = "9.2" ]
   [ "$(value_of config/options/redis.yaml options redis-version)" = "8.1.1" ]
   [ "$(value_of config/options/opensearch.yaml options opensearch-version)" = "3.8" ]
+}
+
+@test "records the latest patch of every release line still under security support" {
+  run "${SCRIPT}"
+  [ "${status}" -eq 0 ]
+  for language in go js php python ruby; do
+    [ "$(yq e -o=json -I=0 ".${language}.latest_patches" config/languages.yaml)" = '["9.1.7","9.2.4"]' ]
+  done
+  grep -q '^    - 9.2.4$' config/languages.yaml
+}
+
+@test "a support lookup that yields nothing exits non-zero" {
+  FAKE_CURL_FAIL="endoflife.date/api/go" run "${SCRIPT}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"could not resolve the supported Go versions"* ]]
 }
 
 @test "the Node.js lookup skips a newer Current release for the latest LTS" {

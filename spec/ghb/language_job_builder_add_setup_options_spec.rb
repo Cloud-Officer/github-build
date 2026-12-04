@@ -33,6 +33,35 @@ RSpec.describe(GHB::LanguageJobBuilder, '#add_setup_options') do
       expect(workflow.env).not_to(have_key(:'GO-VERSION'))
     end
 
+    it 'moves a relaxed version file to the latest patch of its pinned minor', :aggregate_failures do
+      allow(options).to(receive(:strict_version_check_for?).and_return(false))
+      builder.instance_variable_set(:@latest_patches, { go: %w[1.24.9 1.25.4 1.26.0] })
+      expect(add_options(go_option, '.go-version')).to(eq(banner('WARNING: Value mismatch for GO-VERSION', 'Version file (.go-version): 1.25.0', 'Recommended value: 1.26.0', 'Updating .go-version to 1.25.4, the latest patch of its pinned minor.')))
+      expect(File).to(have_received(:write).with('.go-version', "1.25.4\n"))
+    end
+
+    it 'keeps a relaxed version file already on the latest patch of its minor' do
+      allow(options).to(receive(:strict_version_check_for?).and_return(false))
+      builder.instance_variable_set(:@latest_patches, { go: %w[1.25.0 1.26.0] })
+      add_options(go_option, '.go-version')
+      expect(File).not_to(have_received(:write))
+    end
+
+    it 'keeps a relaxed version file whose minor has no listed patch' do
+      allow(options).to(receive(:strict_version_check_for?).and_return(false))
+      builder.instance_variable_set(:@latest_patches, { go: %w[1.26.0] })
+      add_options(go_option, '.go-version')
+      expect(File).not_to(have_received(:write))
+    end
+
+    it 'keeps a relaxed version file pinned to a minor only' do
+      allow(options).to(receive(:strict_version_check_for?).and_return(false))
+      allow(File).to(receive(:read).with('.go-version').and_return("1.25\n"))
+      builder.instance_variable_set(:@latest_patches, { go: %w[1.25.4 1.26.0] })
+      add_options(go_option, '.go-version')
+      expect(File).not_to(have_received(:write))
+    end
+
     it 'checks strictness for the language key' do
       add_options(go_option, '.go-version')
       expect(options).to(have_received(:strict_version_check_for?).with('go'))
