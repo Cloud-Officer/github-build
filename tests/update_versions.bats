@@ -50,6 +50,8 @@ fi
 case "${url}" in
   *go.dev/VERSION*)
     printf 'go1.25.3\ntime 2026-01-01T00:00:00Z\n' ;;
+  *go.dev/dl/*)
+    printf '[{"version":"go1.25.3"},{"version":"go1.25.2"},{"version":"go1.24.9"},{"version":"go1.26rc1"}]\n' ;;
   *nodejs.org/dist/index.json*)
     if [ -n "${FAKE_NODE_NO_LTS:-}" ]; then
       printf '[{"version":"v25.2.1","lts":false},{"version":"v25.2.0","lts":false}]\n'
@@ -58,6 +60,8 @@ case "${url}" in
     fi ;;
   *api.adoptium.net*)
     if [ -n "${FAKE_JAVA_NULL:-}" ]; then printf '{}\n'; else printf '{"most_recent_lts":21}\n'; fi ;;
+  *php.net/releases*version=8*)
+    printf '{"8.5.1":{},"8.5.0":{},"8.4.3":{},"8.4.2":{}}\n' ;;
   *php.net/releases*)
     printf '{"8.5":{"version":"8.5.1"},"8.4":{"version":"8.4.3"},"7.4":{"version":"7.4.33"}}\n' ;;
   *xcodereleases.com*)
@@ -108,7 +112,7 @@ EOF
 case "$2" in
   python)
     [ -n "${FAKE_MISE_PYTHON_EMPTY:-}" ] && exit 0
-    printf '3.13.1\n3.14.0\n3.14.0rc1\n3.16-dev\n'
+    printf '3.13.0\n3.13.1\n3.14.0\n3.14.0rc1\n3.16-dev\n'
     ;;
   ruby)
     [ -n "${FAKE_MISE_RUBY_MISSING:-}" ] && { echo "mise: ruby not found" >&2; exit 1; }
@@ -177,6 +181,23 @@ value_of() {
   [ "$(value_of config/options/mysql.yaml options mysql-version)" = "9.2" ]
   [ "$(value_of config/options/redis.yaml options redis-version)" = "8.1.1" ]
   [ "$(value_of config/options/opensearch.yaml options opensearch-version)" = "3.8" ]
+}
+
+@test "records the newest patch of each recent minor for every language with a version file" {
+  run "${SCRIPT}"
+  [ "${status}" -eq 0 ]
+  [ "$(yq e -o=json -I=0 '.go.latest_patches' config/languages.yaml)" = '["1.24.9","1.25.3"]' ]
+  [ "$(yq e -o=json -I=0 '.js.latest_patches' config/languages.yaml)" = '["22.17.0","24.4.1","25.2.1"]' ]
+  [ "$(yq e -o=json -I=0 '.php.latest_patches' config/languages.yaml)" = '["8.4.3","8.5.1"]' ]
+  [ "$(yq e -o=json -I=0 '.python.latest_patches' config/languages.yaml)" = '["3.13.1","3.14.0"]' ]
+  [ "$(yq e -o=json -I=0 '.ruby.latest_patches' config/languages.yaml)" = '["3.4.2","3.5.0"]' ]
+  grep -q '^    - 3.14.0$' config/languages.yaml
+}
+
+@test "a patch lookup that yields nothing exits non-zero" {
+  FAKE_CURL_FAIL="go.dev/dl" run "${SCRIPT}"
+  [ "${status}" -ne 0 ]
+  [[ "${output}" == *"could not resolve the Go patch versions"* ]]
 }
 
 @test "the Node.js lookup skips a newer Current release for the latest LTS" {

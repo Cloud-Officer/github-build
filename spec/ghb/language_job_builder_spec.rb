@@ -1098,6 +1098,18 @@ RSpec.describe(GHB::LanguageJobBuilder) do # rubocop:disable RSpec/MultipleMemoi
       expect(File).not_to(have_received(:write).with('Gemfile', anything))
     end
 
+    it 'syncs the Gemfile when a relaxed .ruby-version moves to the latest patch of its minor' do # rubocop:disable RSpec/MultipleExpectations, RSpec/ExampleLength
+      allow(mock_options).to(receive(:strict_version_check_for?).and_return(false))
+      allow(File).to(receive(:read).with('.ruby-version').and_return("3.4.1\n"))
+      allow(File).to(receive(:read).with('Gemfile').and_return("ruby '3.4.1'\n"))
+      builder.instance_variable_set(:@latest_patches, { ruby: %w[3.4.13 4.0.7] })
+
+      builder.__send__(:reconcile_version_file, ruby_option, '.ruby-version', 'ruby')
+
+      expect(File).to(have_received(:write).with('.ruby-version', "3.4.13\n"))
+      expect(File).to(have_received(:write).with('Gemfile', "ruby '3.4.13'\n"))
+    end
+
     it 'does not touch the Gemfile when strict_version_check is false' do
       allow(mock_options).to(receive(:strict_version_check_for?).and_return(false))
       allow(File).to(receive(:read).with('.ruby-version').and_return("4.0.6\n"))

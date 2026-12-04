@@ -51,6 +51,7 @@ module GHB
       service_options = SERVICES.to_h { |service| [service, load_service_options(service)] }
 
       validate_relaxed_version_keys(languages)
+      @latest_patches = (languages || {}).values.grep(Hash).to_h { |language| [language[:short_name].to_sym, Array(language[:latest_patches]).map(&:to_s)] }
 
       languages&.each_value do |language|
         next unless language.is_a?(Hash)
@@ -383,17 +384,36 @@ module GHB
       file_version = File.read(version_file).strip
       strict = @options.strict_version_check_for?(version_key)
 
-      if version_file_mismatch?(file_version, recommended.to_s)
-        resolution = strict ? "Updating #{version_file} to #{recommended}." : 'Using version file.'
-        warn_value_mismatch(option[:name], "Version file (#{version_file}): #{file_version}", recommended, resolution)
+      updated = false
 
-        if strict
-          File.write(version_file, "#{recommended}\n")
-          file_version = recommended.to_s
+      if version_file_mismatch?(file_version, recommended.to_s)
+        target = strict ? recommended.to_s : latest_patch(version_key, file_version)
+        warn_value_mismatch(option[:name], "Version file (#{version_file}): #{file_version}", recommended, version_file_resolution(version_file, target, strict))
+
+        if target
+          File.write(version_file, "#{target}\n")
+          file_version = target
+          updated = true
         end
       end
 
-      sync_ruby_version_files(file_version) if strict && version_file == '.ruby-version'
+      sync_ruby_version_files(file_version) if (strict || updated) && version_file == '.ruby-version'
+    end
+
+    def version_file_resolution(version_file, target, strict)
+      return "Updating #{version_file} to #{target}." if strict
+      return "Updating #{version_file} to #{target}, the latest patch of its pinned minor." if target
+
+      'Using version file.'
+    end
+
+    # A relaxed version file keeps its major and minor but moves to their newest patch.
+    def latest_patch(version_key, file_version)
+      return unless file_version.match?(/\A\d+\.\d+\.\d+\z/)
+
+      minor = file_version.split('.').first(2).join('.')
+      candidate = @latest_patches&.[](version_key.to_sym)&.find { |version| version.start_with?("#{minor}.") }
+      candidate if candidate && Gem::Version.new(candidate) > Gem::Version.new(file_version)
     end
 
     def reconcile_unused_version_file(language)
