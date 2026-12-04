@@ -21,14 +21,14 @@ function require_version()
   fi
 }
 
-# Newest patch of each recent minor, read by --no_strict_version_check to bump a pinned version file within its minor.
+# Newest patch of the last 4 minors of the last 4 majors, read by --no_strict_version_check to bump a pinned version file within its minor.
 function latest_patches()
 {
   jq -R -s -c '
     split("\n")
     | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) | split(".") | map(tonumber))
     | group_by(.[0:2]) | map(max)
-    | group_by(.[0]) | .[-3:] | map(.[-10:]) | flatten(1)
+    | group_by(.[0]) | .[-4:] | map(.[-4:]) | flatten(1)
     | map(map(tostring) | join("."))'
 }
 
