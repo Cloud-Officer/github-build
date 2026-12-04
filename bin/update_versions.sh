@@ -21,23 +21,19 @@ function require_version()
   fi
 }
 
-# Newest patch of the last 4 minors of the last 4 majors, read by --no_strict_version_check to bump a pinned version file within its minor.
-function latest_patches()
-{
-  jq -R -s -c '
-    split("\n")
-    | map(select(test("^[0-9]+\\.[0-9]+\\.[0-9]+$")) | split(".") | map(tonumber))
-    | group_by(.[0:2]) | map(max)
-    | group_by(.[0]) | .[-4:] | map(.[-4:]) | flatten(1)
-    | map(map(tostring) | join("."))'
-}
-
+# Latest patch of every release line endoflife.date still lists under security support, read by --no_strict_version_check to bump a pinned version file within its minor.
 function write_patches()
 {
-  local name="$1" language="$2" patches="$3"
+  local name="$1" language="$2" product="$3" patches
+
+  patches=$(curl -fsS "https://endoflife.date/api/${product}.json" | jq -c --arg today "$(date -u +%F)" '
+    [.[]
+     | select(.eol == false or ((.eol | type) == "string" and .eol > $today))
+     | .latest | select(type == "string" and test("^[0-9]+\\.[0-9]+\\.[0-9]+$"))]
+    | sort_by(split(".") | map(tonumber))' || true)
 
   if [ -z "${patches}" ] || [ "${patches}" == "[]" ]; then
-    echo "::error::could not resolve the ${name} patch versions" >&2
+    echo "::error::could not resolve the supported ${name} versions" >&2
     exit 1
   fi
 
@@ -52,19 +48,16 @@ require_version "Go" "${latest_go}"
 export latest_go
 yq e --indent=2 '(.go.setup_options[] | select(.name == "go-version").value) = env(latest_go)' -i "${LANGUAGE_FILE}"
 yq e --indent=2 '(.proto.setup_options[] | select(.name == "go-version").value) = env(latest_go)' -i "${LANGUAGE_FILE}"
-go_patches=$(curl -fsS "https://go.dev/dl/?mode=json&include=all" | jq -r '.[].version | ltrimstr("go")' | latest_patches || true)
-write_patches "Go" "go" "${go_patches}"
+write_patches "Go" "go" "go"
 
 # Node.js (track the latest LTS release, not the newest Current release)
 
-node_index=$(curl -fsS "https://nodejs.org/dist/index.json" || true)
-latest=$(echo "${node_index}" | jq -r '[.[] | select(.lts)][0].version' || true)
+latest=$(curl -fsS "https://nodejs.org/dist/index.json" | jq -r '[.[] | select(.lts)][0].version' || true)
 latest_node=${latest#v}
 require_version "Node.js" "${latest_node}"
 export latest_node
 yq e --indent=2 '(.js.setup_options[] | select(.name == "node-version").value) = env(latest_node)' -i "${LANGUAGE_FILE}"
-node_patches=$(echo "${node_index}" | jq -r '.[].version | ltrimstr("v")' | latest_patches || true)
-write_patches "Node.js" "js" "${node_patches}"
+write_patches "Node.js" "js" "nodejs"
 
 # Java (track the latest LTS major, not a hardcoded interim release or exact patch)
 
@@ -80,8 +73,7 @@ latest_php=$(echo "${releases}" | jq -r 'to_entries | map(.value) | map(select(.
 require_version "PHP" "${latest_php}"
 export latest_php
 yq e --indent=2 '(.php.setup_options[] | select(.name == "php-version").value) = env(latest_php)' -i "${LANGUAGE_FILE}"
-php_patches=$(curl -fsS "https://www.php.net/releases/index.php?json&version=8&max=1000" | jq -r 'keys[]' | latest_patches || true)
-write_patches "PHP" "php" "${php_patches}"
+write_patches "PHP" "php" "php"
 
 # Xcode
 
@@ -93,21 +85,19 @@ yq e --indent=2 '(.proto.setup_options[] | select(.name == "xcode-version").valu
 
 # Python
 
-python_versions=$(mise ls-remote python || true)
-latest_python=$(echo "${python_versions}" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+latest_python=$(mise ls-remote python | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
 require_version "Python" "${latest_python}"
 export latest_python
 yq e --indent=2 '(.python.setup_options[] | select(.name == "python-version").value) = env(latest_python)' -i "${LANGUAGE_FILE}"
-write_patches "Python" "python" "$(echo "${python_versions}" | latest_patches || true)"
+write_patches "Python" "python" "python"
 
 # Ruby
 
-ruby_versions=$(mise ls-remote ruby || true)
-latest_ruby=$(echo "${ruby_versions}" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
+latest_ruby=$(mise ls-remote ruby | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n1 || true)
 require_version "Ruby" "${latest_ruby}"
 export latest_ruby
 yq e --indent=2 '(.ruby.setup_options[] | select(.name == "ruby-version").value) = env(latest_ruby)' -i "${LANGUAGE_FILE}"
-write_patches "Ruby" "ruby" "$(echo "${ruby_versions}" | latest_patches || true)"
+write_patches "Ruby" "ruby" "ruby"
 
 # MongoDB (upstream tags only: DocumentDB engine versions are not MongoDB server releases or mongo image tags)
 

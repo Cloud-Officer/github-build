@@ -17,7 +17,8 @@
 #   version_files    (array, optional)  - Files that specify the language version (e.g., .go-version,
 #                                         .ruby-version). When present, the version from the file takes
 #                                         precedence over the setup_options value
-#   latest_patches   (array, optional)  - Newest patch of the last 4 minors of the last 4 majors, refreshed by
+#   latest_patches   (array, optional)  - Latest patch of each release line still under security
+#                                         support per endoflife.date, refreshed by
 #                                         bin/update_versions.sh. Under --no_strict_version_check a
 #                                         version file pinned to X.Y.Z moves to the newest X.Y patch
 #                                         listed here instead of being left as is
@@ -115,8 +116,6 @@ go:
   unit_test_framework_name: Testing
   unit_test_framework_default: go test
   latest_patches:
-    - 1.24.13
-    - 1.25.14
     - 1.26.11
     - 1.27.4
 js:
@@ -201,21 +200,8 @@ js:
         - cypress/screenshots
         - cypress/videos
   latest_patches:
-    - 23.8.0
-    - 23.9.0
-    - 23.10.0
-    - 23.11.1
-    - 24.20.0
-    - 24.21.0
-    - 24.22.3
+    - 22.23.5
     - 24.23.0
-    - 25.6.1
-    - 25.7.0
-    - 25.8.2
-    - 25.9.0
-    - 26.11.1
-    - 26.12.1
-    - 26.13.1
     - 26.14.0
 kotlin:
   short_name: kotlin
@@ -391,6 +377,7 @@ php:
         - tests/Browser/screenshots
         - tests/Browser/console
   latest_patches:
+    - 8.2.36
     - 8.3.37
     - 8.4.28
     - 8.5.13
@@ -473,10 +460,7 @@ python:
   unit_test_framework_name: Coverage
   unit_test_framework_default: coverage run -m unittest
   latest_patches:
-    - 2.4.6
-    - 2.5.6
-    - 2.6.9
-    - 2.7.18
+    - 3.11.18
     - 3.12.16
     - 3.13.18
     - 3.14.10
@@ -580,13 +564,6 @@ ruby:
       paths:
         - tmp/screenshots
   latest_patches:
-    - 1.8.7
-    - 2.4.10
-    - 2.5.9
-    - 2.6.10
-    - 2.7.8
-    - 3.1.7
-    - 3.2.11
     - 3.3.14
     - 3.4.13
     - 4.0.10
