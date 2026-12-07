@@ -78,6 +78,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `ConfigError`: Custom exception class for configuration validation failures
 - `GitHubAPIError`: Custom exception class for failed GitHub REST API calls (carries the response body for diagnosis)
 - `RepositorySettingsError`: Custom exception class raised by `GHB::RepositoryConfigurator` when repository settings could not be applied (required-status-check mismatch, or a ruleset GitHub did not apply as requested)
+- `ROOT`: Absolute path of the repository root; every bundled config path (`config/*.yaml`, `config/linters/*`) is resolved against it
 - `CI_ACTIONS_VERSION`: Version tag for `cloud-officer/ci-actions` references
 - `EXTERNAL_ACTIONS_CONFIG_FILE`: Path to the external (third-party) GitHub Actions version manifest (`config/actions.yaml`)
 - `external_action(name)`: Class method that resolves an external action to its full `owner/repo@version` ref by reading the pinned version from `config/actions.yaml` (single source of truth bumped by the external-actions cron); raises `ConfigError` if the action is not listed
@@ -117,7 +118,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `detect_default_branch`: Detects repository default branch via git (`origin/HEAD`), warning and falling back to `master` when it cannot be resolved
 - `configure_options(argv)`: Creates and parses `Options` from command-line arguments, re-raising `OptionParser::ParseError` as `ConfigError`
-- `validate_config!`: Validates all YAML configuration files exist and have valid syntax
+- `validate_config!`: Validates all YAML configuration files exist and have valid syntax, parsing them with `ConfigLoader#parse_config` so validation and runtime loads accept the same YAML
 - `validate_config_schema(name, relative_path, data)`: Validates YAML schema structure, dispatching service options files to `validate_option_entries` and the external actions manifest to `GHB.validate_external_actions!`
 - `validate_language_dependencies(data, relative_path)`: Validates the `dependencies` entries of `languages.yaml`
 - `validate_language_failure_artifacts(data, relative_path)`: Rejects a `failure_artifacts` value in `languages.yaml` that is not a list of entries with a non-empty `marker` string and a non-empty list of `paths` strings
@@ -137,6 +138,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Includes:**
 
 - `GHB::FileScanner` (mixin for file operations)
+- `GHB::ConfigLoader` (mixin for bundled config loading, via `FileScanner`)
 
 **Internal Dependencies:**
 
@@ -163,7 +165,6 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **External Dependencies:**
 
-- `active_support/core_ext/hash/keys`
 - `find`
 - `httparty`
 - `json`
@@ -275,7 +276,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **Key Components:**
 
-- `cached_file_read(path)`: Caches and returns file contents to avoid redundant reads across builders
+- `cached_file_read`, `config_path`, `parse_config`, `load_config`: Inherited from `GHB::ConfigLoader`
 - `excluded_dirs_from_config`: Builds the list of excluded directory patterns from `languages.yaml` by combining `install_dirs` from all dependency entries with the top-level `excluded_dirs`, memoized per instance
 - `excluded_paths_pattern(excluded_paths)`: Builds a single regexp from the caller-supplied exclusion paths (submodules, `--excluded_folders`, the linters config file) and `excluded_dirs_from_config`, so each scanned path is tested once. Each entry is escaped, stripped of a leading `./` and trailing `/`, and matched only as whole path segments, so `app` excludes `./app/` but not `./application/`
 - `find_files_matching(path, pattern, excluded_paths, max_depth:)`: Recursively searches for files matching a regex pattern using `Find.find`, with optional depth limit, a single-pass exclusion test via `excluded_paths_pattern`, and gitignored-path exclusions via `git_ignored?`
@@ -285,13 +286,31 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `file_shebang_matches?(file, pattern)`: Matches a file's **first line only** against a regex, so a file is identified as a script by the shape of its shebang (`#!/bin/sh`, `#!/usr/bin/env bash`, `#!/bin/bash -e`) rather than by a fixed substring appearing anywhere in it. Returns `false` for a missing/unreadable file, an empty file, or a binary first line that is not valid UTF-8
 - `atomic_copy_config(source, target)`: Atomically copies a config file using a temp file and rename, with optional transformation via block
 
+**Includes:** `GHB::ConfigLoader`
+
+**External Dependencies:**
+
+- `fileutils` (Ruby stdlib, for `atomic_copy_config`)
+- `find` (Ruby stdlib)
+- `git` CLI (via `git ls-files` for gitignore-aware exclusion)
+
+### GHB::ConfigLoader (Module)
+
+**Purpose:** The single place bundled YAML configs are resolved and parsed, so validation and every runtime read share one root, one `permitted_classes` list and one symbolization rule. Included by `GHB::FileScanner`, so every class that includes `FileScanner` gets it.
+
+**Location:** `lib/ghb/config_loader.rb`
+
+**Key Components:**
+
+- `cached_file_read(path)`: Caches and returns file contents in the shared `BuildContext#file_cache` to avoid redundant reads across builders
+- `config_path(relative_path)`: Resolves a bundled config path against `GHB::ROOT`
+- `parse_config(relative_path)`: Parses a bundled YAML config with `Psych.safe_load(..., permitted_classes: [Symbol])`, keeping string keys (used by `Application#validate_config!`)
+- `load_config(relative_path)`: The runtime config loader: `parse_config` plus `deep_symbolize_keys`, memoized per instance and path (a `nil` result for an empty file included). Used for `languages.yaml`, `linters.yaml`, `gitignore.yaml` and the service options files
+
 **External Dependencies:**
 
 - `active_support/core_ext/hash/keys`
-- `fileutils` (Ruby stdlib, for `atomic_copy_config`)
-- `find` (Ruby stdlib)
 - `psych`
-- `git` CLI (via `git ls-files` for gitignore-aware exclusion)
 
 ### GHB::LinterIgnoreRenderer (Module)
 
@@ -377,9 +396,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **External Dependencies:**
 
-- `active_support/core_ext/hash/keys`
 - `fileutils` (Ruby stdlib)
-- `psych`
 
 ### GHB::LicensesJobBuilder
 
@@ -439,9 +456,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **External Dependencies:**
 
-- `active_support/core_ext/hash/keys`
 - `active_support/core_ext/object/deep_dup` (deep-clones dependency steps staged as CodeDeploy pre-steps)
-- `psych`
 
 ### GHB::TestShards
 
@@ -630,9 +645,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **External Dependencies:**
 
-- `active_support/core_ext/hash/keys`
 - `httparty`
-- `psych`
 
 ### GHB::GitignoreRules
 

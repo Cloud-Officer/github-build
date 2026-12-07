@@ -1,23 +1,20 @@
 # frozen_string_literal: true
 
-require 'active_support/core_ext/hash/keys'
 require 'fileutils'
 require 'find'
-require 'psych'
+
+require_relative 'config_loader'
 
 module GHB
   module FileScanner
-    private
+    include ConfigLoader
 
-    def cached_file_read(path)
-      @file_cache[path] ||= File.read(path)
-    end
+    private
 
     def excluded_dirs_from_config
       @excluded_dirs_from_config ||=
         begin
-          config_path = "#{__dir__}/../../#{@options.languages_config_file}"
-          config = Psych.safe_load(cached_file_read(config_path))&.deep_symbolize_keys || {}
+          config = load_config(@options.languages_config_file) || {}
 
           dirs = Set.new
           config.each_value do |language|
