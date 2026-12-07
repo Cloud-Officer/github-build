@@ -90,8 +90,8 @@ module GHB
       content.gsub!('github_token:', 'github-token:')
 
       begin
-        parsed = Psych.safe_load(content)
-      rescue Psych::SyntaxError => e
+        parsed = Psych.safe_load(content, aliases: true)
+      rescue Psych::Exception => e
         raise(ConfigError, "Invalid YAML in #{file}: #{e.message}")
       end
 

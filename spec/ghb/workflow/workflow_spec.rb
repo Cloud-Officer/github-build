@@ -308,6 +308,64 @@ RSpec.describe(GHB::Workflow) do # rubocop:disable RSpec/SpecFilePathFormat
         .to(raise_error(GHB::ConfigError, /Invalid YAML in broken\.yml/))
     end
 
+    context 'when the workflow uses YAML anchors and aliases' do
+      let(:anchored_yaml) do
+        <<~YAML
+          ---
+          jobs:
+            build:
+              runs-on: &runner ubuntu-latest
+              env: &shared_env
+                RAILS_ENV: test
+              steps:
+              - name: Build
+                run: make
+            test:
+              runs-on: *runner
+              env: *shared_env
+              steps:
+              - name: Test
+                run: make test
+        YAML
+      end
+
+      let(:written) do
+        content = nil
+        allow(FileUtils).to(receive(:mkdir_p))
+        allow(File).to(receive(:write)) { |_path, data| content = data }
+        workflow.write('/tmp/anchors.yml')
+        content
+      end
+
+      before do
+        allow(File).to(receive(:read).and_return(anchored_yaml.dup))
+        workflow.read('anchors.yml')
+      end
+
+      it 'resolves an aliased scalar to the anchored value' do
+        expect(workflow.jobs[:test].runs_on).to(eq('ubuntu-latest'))
+      end
+
+      it 'resolves an aliased mapping to the anchored value' do
+        expect(workflow.jobs[:test].env).to(eq({ RAILS_ENV: 'test' }))
+      end
+
+      it 'writes the workflow back out without YAML anchors' do
+        expect(written).not_to(match(/[&*]\d+/))
+      end
+
+      it 'writes each aliased value back out in place' do
+        expect(written.scan('RAILS_ENV: test').size).to(eq(2))
+      end
+    end
+
+    it 'raises a ConfigError naming the file when the YAML holds a type safe_load disallows' do
+      allow(File).to(receive(:read).and_return("---\nname: CI\nreleased: 2024-01-01\n".dup))
+
+      expect { workflow.read('dated.yml') }
+        .to(raise_error(GHB::ConfigError, /Invalid YAML in dated\.yml: .*Date/))
+    end
+
     it 'raises a clear ConfigError when the document root is not a mapping' do
       allow(File).to(receive(:read).and_return("---\n- 1\n- 2\n".dup))
 
