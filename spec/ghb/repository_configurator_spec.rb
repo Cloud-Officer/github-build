@@ -969,6 +969,45 @@ RSpec.describe(GHB::RepositoryConfigurator) do
       end
     end
 
+    context 'when .github/workflows/smoke.yml uses YAML anchors and aliases' do
+      before do
+        allow(File).to(receive(:exist?).with('.github/workflows/smoke.yml').and_return(true))
+        allow(File).to(receive(:read).with('.github/workflows/smoke.yml').and_return(smoke_yaml))
+      end
+
+      def smoke_yaml
+        <<~YAML
+          ---
+          jobs:
+            unit-smoke:
+              name: Unit smoke
+              strategy: &matrix
+                matrix:
+                  os: [ubuntu-latest, macos-latest]
+            e2e-smoke:
+              name: E2E smoke
+              strategy: *matrix
+        YAML
+      end
+
+      it 'resolves the aliases when computing the smoke check names' do
+        configurator.configure
+        expect(written_checks.map { |check| check[:context] }).to(eq(['Build', 'Lint', 'Unit smoke (ubuntu-latest)', 'Unit smoke (macos-latest)', 'E2E smoke (ubuntu-latest)', 'E2E smoke (macos-latest)']))
+      end
+    end
+
+    context 'when .github/workflows/smoke.yml cannot be loaded' do
+      before do
+        allow(File).to(receive(:exist?).with('.github/workflows/smoke.yml').and_return(true))
+        allow(File).to(receive(:read).with('.github/workflows/smoke.yml').and_return("---\nreleased: 2024-01-01\n"))
+      end
+
+      it 'raises a ConfigError naming smoke.yml' do
+        expect { configurator.configure }
+          .to(raise_error(GHB::ConfigError, %r{Invalid YAML in \.github/workflows/smoke\.yml: .*Date}))
+      end
+    end
+
     context 'when ci_scripts directory exists with no existing protection' do
       before do
         allow(Dir).to(receive(:exist?).with('ci_scripts').and_return(true))

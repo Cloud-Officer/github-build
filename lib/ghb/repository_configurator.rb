@@ -201,7 +201,12 @@ module GHB
       smoke_workflow = '.github/workflows/smoke.yml'
       return unless File.exist?(smoke_workflow)
 
-      smoke_jobs = (Psych.safe_load(File.read(smoke_workflow)) || {})['jobs'] || {}
+      begin
+        smoke_jobs = (Psych.safe_load(File.read(smoke_workflow), aliases: true) || {})['jobs'] || {}
+      rescue Psych::Exception => e
+        raise(ConfigError, "Invalid YAML in #{smoke_workflow}: #{e.message}")
+      end
+
       smoke_jobs.each do |job_id, job|
         job ||= {}
         name = job['name'] || job_id.to_s
