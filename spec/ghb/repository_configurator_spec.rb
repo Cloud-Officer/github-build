@@ -1035,6 +1035,32 @@ RSpec.describe(GHB::RepositoryConfigurator) do
       end
     end
 
+    context 'when ci_scripts directory exists but no Xcode Cloud checks are found' do
+      before do
+        allow(Dir).to(receive(:exist?).with('ci_scripts').and_return(true))
+        stub_existing_ruleset(
+          name: 'github-build',
+          bypass_actors: [],
+          rules: [{ type: 'required_status_checks', parameters: { required_status_checks: [{ context: 'Build' }, { context: 'Lint' }] } }]
+        )
+      end
+
+      it 'warns on stderr' do
+        expect { configurator.configure }
+          .to(output(/WARNING: ci_scripts directory exists but no Xcode Cloud checks found in branch protection/).to_stderr)
+      end
+
+      it 'does not print the warning on stdout' do
+        expect { configurator.configure }
+          .not_to(output(/WARNING: ci_scripts directory exists/).to_stdout)
+      end
+
+      it 'counts the warning in the final summary' do
+        expect { configurator.configure }
+          .to(output(/Repository settings configured with 1 warning\(s\)/).to_stderr)
+      end
+    end
+
     context 'when using a custom default branch' do
       let(:configurator_custom_branch) do
         described_class.new(options: mock_options, required_status_checks: required_status_checks.dup, default_branch: custom_branch)

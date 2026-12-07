@@ -334,7 +334,7 @@ module GHB
 
     def report_xcode_cloud_checks(xcode_checks, source)
       if xcode_checks.empty?
-        puts("        WARNING: ci_scripts directory exists but no Xcode Cloud checks found #{source}")
+        record_warning("        WARNING: ci_scripts directory exists but no Xcode Cloud checks found #{source}")
       else
         puts("        Xcode Cloud checks detected: #{xcode_checks.join(', ')}")
       end
