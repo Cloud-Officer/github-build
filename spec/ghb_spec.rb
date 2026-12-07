@@ -2,6 +2,10 @@
 
 RSpec.describe(GHB) do
   describe 'public constants' do
+    it 'points ROOT at the repository holding the bundled configs' do
+      expect(File).to(exist(File.join(described_class::ROOT, 'config/languages.yaml')))
+    end
+
     it 'defines DEFAULT_JOB_TIMEOUT_MINUTES as a positive integer' do # rubocop:disable RSpec/MultipleExpectations
       expect(described_class::DEFAULT_JOB_TIMEOUT_MINUTES).to(be_a(Integer))
       expect(described_class::DEFAULT_JOB_TIMEOUT_MINUTES).to(eq(30))

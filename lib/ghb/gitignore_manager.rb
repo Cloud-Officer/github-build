@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
-require 'active_support/core_ext/hash/keys'
 require 'httparty'
-require 'psych'
 
 require_relative 'file_scanner'
 require_relative 'gitignore_rules'
@@ -29,8 +27,7 @@ module GHB
       end
 
       # Load gitignore templates config
-      config_path = "#{__dir__}/../../#{@options.gitignore_config_file}"
-      gitignore_config = Psych.safe_load(cached_file_read(config_path))&.deep_symbolize_keys || {}
+      gitignore_config = load_config(@options.gitignore_config_file) || {}
 
       # Detect templates based on project files
       detected_templates = @rules.detect_gitignore_templates(gitignore_config)

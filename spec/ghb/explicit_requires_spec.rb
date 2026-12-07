@@ -12,18 +12,18 @@ LIBRARY_PROBES = {
 }.freeze
 
 GUARDED_FILES = {
-  application: %i[active_support ghb_root psych],
+  application: %i[ghb_root],
   auto_approve_manager: %i[fileutils ghb_root],
   aws_job_builder: %i[ghb_root],
   code_deploy_job_builder: %i[ghb_root],
+  config_loader: %i[active_support ghb_root psych],
   dependabot_manager: %i[fileutils],
   docker_build_job_builder: %i[ghb_root],
   dockerhub_manager: %i[ghb_root],
-  file_scanner: %i[active_support fileutils psych],
-  gitignore_manager: %i[active_support psych],
-  language_job_builder: %i[active_support deep_dup ghb_root psych],
+  file_scanner: %i[fileutils],
+  language_job_builder: %i[deep_dup ghb_root],
   licenses_job_builder: %i[ghb_root],
-  linter_job_builder: %i[active_support fileutils ghb_root psych],
+  linter_job_builder: %i[fileutils ghb_root],
   options: %i[ghb_root],
   php_packages_builder: %i[ghb_root],
   repository_configurator: %i[ghb_root psych],
@@ -41,7 +41,7 @@ LIBRARY_USAGE = {
   active_support: /deep_symbolize_keys|deep_stringify_keys|deep_merge/,
   deep_dup: /deep_dup/,
   fileutils: /FileUtils\./,
-  ghb_root: /DEFAULT_UBUNTU_VERSION|CI_ACTIONS_VERSION|GHB\./,
+  ghb_root: /DEFAULT_UBUNTU_VERSION|CI_ACTIONS_VERSION|GHB\.|\bROOT\b/,
   psych: /Psych\./
 }.freeze
 

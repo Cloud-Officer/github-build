@@ -1,9 +1,7 @@
 # frozen_string_literal: true
 
-require 'active_support/core_ext/hash/keys'
 require 'fileutils'
 require 'json'
-require 'psych'
 
 require_relative '../ghb'
 require_relative 'file_scanner'
@@ -34,7 +32,7 @@ module GHB
 
     def build
       puts('    Detecting linters...')
-      linters = Psych.safe_load(cached_file_read("#{__dir__}/../../#{@options.linters_config_file}"))&.deep_symbolize_keys
+      linters = load_config(@options.linters_config_file)
       script_path = nil
 
       if File.exist?('.gitmodules')
@@ -193,7 +191,7 @@ module GHB
     end
 
     def config_source(config_name)
-      bundled = "#{__dir__}/../../config/linters/#{config_name}"
+      bundled = config_path("config/linters/#{config_name}")
       return bundled unless merges_existing?(config_name)
       return bundled unless File.exist?(config_name) && !File.symlink?(config_name)
       return bundled unless managed_block?(File.read(config_name))

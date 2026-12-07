@@ -1,6 +1,5 @@
 # frozen_string_literal: true
 
-require 'active_support/core_ext/hash/keys'
 require 'find'
 require 'httparty'
 require 'json'
@@ -165,13 +164,12 @@ module GHB
       }
 
       config_files.each do |name, relative_path|
-        full_path = "#{__dir__}/../../#{relative_path}"
         display_name = name.to_s.tr('_', ' ')
 
-        raise(ConfigError, "Missing required #{display_name} file: #{relative_path}") unless File.exist?(full_path)
+        raise(ConfigError, "Missing required #{display_name} file: #{relative_path}") unless File.exist?(config_path(relative_path))
 
         begin
-          data = Psych.safe_load(cached_file_read(full_path), permitted_classes: [Symbol])
+          data = parse_config(relative_path)
         rescue Psych::SyntaxError => e
           raise(ConfigError, "Invalid YAML in #{display_name} file (#{relative_path}): #{e.message}")
         end
@@ -325,14 +323,14 @@ module GHB
 
     # Env keys named after generator options; prune_env never touches any other key.
     def generated_env_keys
-      languages = Psych.safe_load(cached_file_read("#{__dir__}/../../#{@options.languages_config_file}"))&.deep_symbolize_keys || {}
+      languages = load_config(@options.languages_config_file) || {}
       names =
         languages.values.grep(Hash).flat_map do |language|
           (language[:setup_options] || []).map { |option| option[:name] } + [language[:cache_option]]
         end
 
       SERVICES.each do |service|
-        options = Psych.safe_load(cached_file_read("#{__dir__}/../../#{@options.options_config_files[service]}"))&.deep_symbolize_keys&.[](:options)
+        options = load_config(@options.options_config_files[service])&.[](:options)
         names.concat((options || []).map { |option| option[:name] })
       end
 

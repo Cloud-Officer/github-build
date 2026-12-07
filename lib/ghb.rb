@@ -12,6 +12,7 @@ module GHB
   # Repository settings (branch protection ruleset, required checks) could not be applied.
   class RepositorySettingsError < StandardError; end
 
+  ROOT = File.expand_path('..', __dir__)
   CI_ACTIONS_VERSION = 'v3'
   EXTERNAL_ACTIONS_CONFIG_FILE = 'config/actions.yaml'
   DEFAULT_BUILD_FILE = '.github/workflows/build.yml'
@@ -37,6 +38,7 @@ module GHB
   private_constant :SERVICE_DISPLAY_NAMES
   private_constant :DEFAULT_UBUNTU_VERSION
   private_constant :DEFAULT_MACOS_VERSION
+  public_constant :ROOT
   public_constant :DEFAULT_JOB_TIMEOUT_MINUTES
   public_constant :SERVICES
   public_constant :ALWAYS_ENABLED_SERVICES
@@ -110,7 +112,7 @@ module GHB
   end
 
   def self.external_action(name)
-    path = File.expand_path("../#{EXTERNAL_ACTIONS_CONFIG_FILE}", __dir__)
+    path = File.join(ROOT, EXTERNAL_ACTIONS_CONFIG_FILE)
     raise(ConfigError, "Missing required external actions file: #{EXTERNAL_ACTIONS_CONFIG_FILE}") unless File.exist?(path)
 
     actions = Psych.safe_load_file(path)

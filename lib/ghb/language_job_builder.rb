@@ -1,8 +1,6 @@
 # frozen_string_literal: true
 
-require 'active_support/core_ext/hash/keys'
 require 'active_support/core_ext/object/deep_dup'
-require 'psych'
 
 require_relative '../ghb'
 require_relative 'file_scanner'
@@ -47,7 +45,7 @@ module GHB
 
     def build
       puts('    Detecting languages...')
-      languages = Psych.safe_load(cached_file_read("#{__dir__}/../../#{@options.languages_config_file}"))&.deep_symbolize_keys
+      languages = load_config(@options.languages_config_file)
       service_options = SERVICES.to_h { |service| [service, load_service_options(service)] }
 
       validate_relaxed_version_keys(languages)
@@ -73,7 +71,7 @@ module GHB
 
     # Setup options declared by a service's config/options file, or nil when it declares none.
     def load_service_options(service)
-      Psych.safe_load(cached_file_read("#{__dir__}/../../#{@options.options_config_files[service]}"))&.deep_symbolize_keys&.[](:options)
+      load_config(@options.options_config_files[service])&.[](:options)
     end
 
     def detect_language(language, service_options)
