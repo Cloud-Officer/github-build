@@ -302,11 +302,11 @@
   "Ruby:prism": {
     "language": "Ruby",
     "package": "prism",
-    "version": "2.1.0",
+    "version": "2.2.0",
     "license": "MIT",
     "description": "Prism Ruby parser",
     "website": "https://github.com/ruby/prism",
-    "last_verified_at": "2026-11-09",
+    "last_verified_at": "2026-12-08",
     "risk_level": "Low",
     "requirements": "Dependency",
     "verification_reasoning": "Dependency"

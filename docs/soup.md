@@ -27,7 +27,7 @@
 | Ruby | optparse | 0.8.1 | Ruby | OptionParser is a class for command-line option analysis | <https://github.com/ruby/optparse> | 2026-05-22 | Low | Command line argument parser | Ruby standard library gem maintained by the Ruby core team |
 | Ruby | parallel | 2.3.0 | MIT | Run any kind of code in parallel processes | <https://github.com/grosser/parallel> | 2026-10-03 | Low | Dependency | Dependency |
 | Ruby | parser | 3.3.14.0 | MIT | A Ruby parser written in pure Ruby. | <https://github.com/whitequark/parser> | 2026-11-19 | Low | Dependency | Dependency |
-| Ruby | prism | 2.1.0 | MIT | Prism Ruby parser | <https://github.com/ruby/prism> | 2026-11-09 | Low | Dependency | Dependency |
+| Ruby | prism | 2.2.0 | MIT | Prism Ruby parser | <https://github.com/ruby/prism> | 2026-12-08 | Low | Dependency | Dependency |
 | Ruby | psych | 5.5.2 | MIT | Psych is a YAML parser and emitter | <https://github.com/ruby/psych> | 2026-12-08 | Low | YAML parser for the config files and existing workflows, and emitter for the generated workflows | Ruby standard library gem maintained by the Ruby core team |
 | Ruby | public_suffix | 7.1.0 | MIT | PublicSuffix can parse and decompose a domain name into top level domain, domain and subdomains. | <https://simonecarletti.com/code/publicsuffix-ruby> | 2026-12-02 | Low | Dependency | Dependency |
 | Ruby | racc | 1.8.1 | Ruby | Racc is an LALR(1) parser generator. | <https://github.com/ruby/racc> | 2026-05-22 | Low | Dependency | Dependency |
