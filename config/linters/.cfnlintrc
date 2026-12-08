@@ -32,7 +32,9 @@ ignore_templates:
   - vendor/**
   - venv/**
   # ghb:excluded-dirs:end
-# cfn-lint's bundled lists lag AWS: E3690 rejects Aurora 8.4.12 and E3030 rejects DocumentDB 8.0.3. Remove once released upstream.
+# cfn-lint's bundled data lags AWS: E3690 rejects Aurora 8.4.12, E3030 rejects DocumentDB 8.0.3 and E3021 requires
+# ReplicationTime with S3 replication Metrics, which S3 does not. Remove each once fixed upstream.
 ignore_checks:
   - E3690
   - E3030
+  - E3021
