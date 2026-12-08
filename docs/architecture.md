@@ -18,7 +18,7 @@ flowchart TD
     APP --> CTX["GHB::BuildContext<br>options, old/new workflow, file cache, submodules"]
     CTX --> BUILDERS
     CTX --> MANAGERS
-    APP --> BUILDERS["Job builders<br>VariablesJobBuilder, LinterJobBuilder, LicensesJobBuilder,<br>LanguageJobBuilder, DockerBuildJobBuilder, CodeDeployJobBuilder,<br>VercelJobBuilder, AwsJobBuilder, XcodeCloudJobBuilder,<br>SlackJobBuilder, PhpPackagesBuilder"]
+    APP --> BUILDERS["Job builders<br>VariablesJobBuilder, LinterJobBuilder, LicensesJobBuilder,<br>LanguageJobBuilder, DockerBuildJobBuilder, PrBodyJobBuilder, CodeDeployJobBuilder,<br>VercelJobBuilder, AwsJobBuilder, XcodeCloudJobBuilder,<br>SlackJobBuilder, PhpPackagesBuilder"]
     APP --> MANAGERS["Post-generation managers<br>DependabotManager, DockerhubManager, AutoApproveManager,<br>GitignoreManager, RepositoryConfigurator"]
     BUILDERS --> MIXINS["Shared mixins<br>GHB::FileScanner, GHB::LinterIgnoreRenderer"]
     MANAGERS --> MIXINS
@@ -42,7 +42,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 1. The CLI entry point (`bin/github-build.rb`) instantiates `GHB::Application`
 2. `Application` parses command-line options via `GHB::Options` and validates configuration
 3. `Application` bundles the shared inputs (options, old/new workflow, file cache, submodules) into an immutable `GHB::BuildContext` that is passed to every builder
-4. `Application` delegates workflow generation to specialized builders: `VariablesJobBuilder`, `LinterJobBuilder`, `LicensesJobBuilder`, `LanguageJobBuilder`, `DockerBuildJobBuilder`, `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder`, `SlackJobBuilder`, and `PhpPackagesBuilder` (which rewrites the PHP jobs built before it)
+4. `Application` delegates workflow generation to specialized builders: `VariablesJobBuilder`, `LinterJobBuilder`, `LicensesJobBuilder`, `LanguageJobBuilder`, `DockerBuildJobBuilder`, `PrBodyJobBuilder`, `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder`, `SlackJobBuilder`, and `PhpPackagesBuilder` (which rewrites the PHP jobs built before it)
 5. Post-generation managers handle output: `DependabotManager`, `AutoApproveManager`, `DockerhubManager`, `GitignoreManager`, and `RepositoryConfigurator`
 6. `GitignoreManager` delegates pure rule logic (template detection, content transforms) to `GHB::GitignoreRules`
 7. `FileScanner` mixin provides shared pure-Ruby file operations to builders that need file pattern matching
@@ -127,7 +127,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `validate_option_entries(data, relative_path)`: Validates option config entries
 - `workflow_read`: Reads existing workflow YAML file
 - `workflow_set_defaults`: Sets workflow defaults from existing or new values. The workflow-level `permissions:` default is `{ contents: read }`; a block that exactly matches a superseded generator default (`contents: read` with `pull-requests: read` or `write`) is upgraded to it on regeneration, while any other user-tailored block is kept
-- `collect_required_status_checks`: Collects status checks from generated jobs for branch protection through `GHB::CheckNames.for_job`, so matrix jobs become the per-combination check names GitHub actually creates (`Job (ubuntu-latest, 3.3)`); a job whose names cannot be resolved statically is warned about and skipped. Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder` run, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must not block a merge
+- `collect_required_status_checks`: Collects status checks from generated jobs for branch protection through `GHB::CheckNames.for_job`, so matrix jobs become the per-combination check names GitHub actually creates (`Job (ubuntu-latest, 3.3)`); a job whose names cannot be resolved statically is warned about and skipped. Called from `execute` immediately after `LanguageJobBuilder`, `DockerBuildJobBuilder` and `PrBodyJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder` run, so only the variables, linter, licenses, unit-test, Docker build and PR body jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must not block a merge
 - `generated_env_keys`: The workflow-level env keys this tool owns — every `setup_options` name and `cache_option` of `config/languages.yaml`, every option name of the service options files (`GHB::SERVICES`), and `PhpPackagesBuilder::ENV_KEY`, upcased. Passed to `Workflow#prune_env` so a key the user added by hand is never pruned
 - `workflow_write`: Writes the generated workflow to YAML file, right after `Workflow#adopt_aws_role` and `Workflow#prune_env(generated_env_keys)` have run over every generated job
 
@@ -151,6 +151,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `GHB::LicensesJobBuilder`
 - `GHB::LanguageJobBuilder`
 - `GHB::DockerBuildJobBuilder`
+- `GHB::PrBodyJobBuilder`
 - `GHB::CodeDeployJobBuilder`
 - `GHB::VercelJobBuilder`
 - `GHB::AwsJobBuilder`
@@ -495,6 +496,19 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `RUNNERS`: Architecture to runner image — `ubuntu-latest` for `amd64` and the native `ubuntu-24.04-arm` runner for `arm64`, so neither build runs under QEMU emulation
 
 **Integration:** Runs before `collect_required_status_checks`, so both job names become required branch-protection checks. Deploy jobs built afterwards include them in their `needs:`, so a broken image also blocks a deploy.
+
+### GHB::PrBodyJobBuilder
+
+**Purpose:** Builds the `PR Body Check` job, which fails a pull request whose body leaves a section of the repository's PR template missing, empty or still a placeholder. The check itself is the `cloud-officer/ci-actions/pr-body` action; it uses no AI.
+
+**Location:** `lib/ghb/pr_body_job_builder.rb`
+
+**Key Components:**
+
+- `initialize(context:)`: Accepts a `GHB::BuildContext`
+- `build`: Returns unless a `pull_request_template.md` file exists in `.github/`, the repository root or `docs/` (filename matched case-insensitively, as GitHub does); otherwise adds `pr_body`. The job has no `needs`, so it runs at once and no skip trigger (`#skip-all`, `#skip-tests`) can bypass it; its `if:` limits it to `pull_request` events, and the build workflow already triggers on `edited`, so fixing the body reruns it without a new commit. It declares `contents: read` and `pull-requests: read` and runs one `PR Body` step calling `cloud-officer/ci-actions/pr-body` (pinned to `GHB::CI_ACTIONS_VERSION`) with `github-token`. An existing job's runner, permissions, timeout and step inputs are preserved
+
+**Integration:** Runs before `collect_required_status_checks`, so `PR Body Check` becomes a required branch-protection check. On push events the job is skipped; deploy jobs only fail on a `failure` result, so a skipped job never blocks them.
 
 ### GHB::CodeDeployJobBuilder
 

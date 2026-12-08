@@ -26,6 +26,7 @@ GUARDED_FILES = {
   linter_job_builder: %i[fileutils ghb_root],
   options: %i[ghb_root],
   php_packages_builder: %i[ghb_root],
+  pr_body_job_builder: %i[ghb_root],
   repository_configurator: %i[ghb_root psych],
   slack_job_builder: %i[ghb_root],
   test_shards: %i[deep_dup ghb_root],
