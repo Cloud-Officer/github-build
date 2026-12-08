@@ -13,7 +13,7 @@
 | Ruby | csv | 3.3.7 | Ruby | The CSV library provides a complete interface to CSV files and data | <https://github.com/ruby/csv> | 2026-11-03 | Low | Dependency | Dependency |
 | Ruby | date | 3.6.0 | Ruby | The official date library for Ruby. | <https://github.com/ruby/date> | 2026-10-12 | Low | Dependency | Dependency |
 | Ruby | diff-lcs | 1.6.2 | MIT | Diff::LCS computes the difference between two Enumerable sequences using the | <https://github.com/halostatue/diff-lcs> | 2026-05-22 | Low | Dependency | Dependency |
-| Ruby | drb | 2.2.3 | Ruby | Distributed object system for Ruby | <https://github.com/ruby/drb> | 2026-05-22 | Low | Dependency | Dependency |
+| Ruby | drb | 2.3.0 | Ruby | Distributed object system for Ruby | <https://github.com/ruby/drb> | 2026-12-08 | Low | Dependency | Dependency |
 | Ruby | hashdiff | 1.3.0 | MIT | Hashdiff is a diff lib to compute the smallest difference between two hashes | <https://github.com/liufengyun/hashdiff> | 2026-11-23 | Low | Dependency | Dependency |
 | Ruby | httparty | 0.25.1 | MIT | Makes http fun! Also, makes consuming restful web services dead easy. | <https://github.com/jnunemaker/httparty> | 2026-11-23 | High | HTTP client for the GitHub REST and GraphQL API calls and the gitignore.io template fetch | Industry-standard Ruby HTTP client with active maintenance and security updates |
 | Ruby | i18n | 1.15.2 | MIT | New wave Internationalization support for Ruby. | <https://github.com/ruby-i18n/i18n> | 2026-05-22 | Low | Dependency | Dependency |
@@ -28,12 +28,12 @@
 | Ruby | parallel | 2.3.0 | MIT | Run any kind of code in parallel processes | <https://github.com/grosser/parallel> | 2026-10-03 | Low | Dependency | Dependency |
 | Ruby | parser | 3.3.14.0 | MIT | A Ruby parser written in pure Ruby. | <https://github.com/whitequark/parser> | 2026-11-19 | Low | Dependency | Dependency |
 | Ruby | prism | 2.1.0 | MIT | Prism Ruby parser | <https://github.com/ruby/prism> | 2026-11-09 | Low | Dependency | Dependency |
-| Ruby | psych | 5.5.1 | MIT | Psych is a YAML parser and emitter | <https://github.com/ruby/psych> | 2026-12-02 | Low | YAML parser for the config files and existing workflows, and emitter for the generated workflows | Ruby standard library gem maintained by the Ruby core team |
+| Ruby | psych | 5.5.2 | MIT | Psych is a YAML parser and emitter | <https://github.com/ruby/psych> | 2026-12-08 | Low | YAML parser for the config files and existing workflows, and emitter for the generated workflows | Ruby standard library gem maintained by the Ruby core team |
 | Ruby | public_suffix | 7.1.0 | MIT | PublicSuffix can parse and decompose a domain name into top level domain, domain and subdomains. | <https://simonecarletti.com/code/publicsuffix-ruby> | 2026-12-02 | Low | Dependency | Dependency |
 | Ruby | racc | 1.8.1 | Ruby | Racc is an LALR(1) parser generator. | <https://github.com/ruby/racc> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | rainbow | 3.1.1 | MIT | Colorize printed text on ANSI terminals | <https://github.com/sickill/rainbow> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | regexp_parser | 2.13.4 | MIT | A library for tokenizing, lexing, and parsing Ruby regular expressions. | <https://github.com/ammar/regexp_parser> | 2026-11-18 | Low | Dependency | Dependency |
-| Ruby | rexml | 3.4.5 | BSD-2-Clause | An XML toolkit for Ruby | <https://github.com/ruby/rexml> | 2026-12-05 | Low | Dependency | Dependency |
+| Ruby | rexml | 3.4.6 | BSD-2-Clause | An XML toolkit for Ruby | <https://github.com/ruby/rexml> | 2026-12-08 | Low | Dependency | Dependency |
 | Ruby | rspec | 3.13.2 | MIT | BDD for Ruby | <https://rspec.info> | 2026-05-22 | Low | Unit and integration test framework for the CLI and its workflow builders | De facto standard Ruby test framework; the spec/ suite and .rspec configuration are written against its DSL |
 | Ruby | rspec-core | 3.13.7 | MIT | BDD for Ruby | <https://rspec.info> | 2026-11-09 | Low | Dependency | Dependency |
 | Ruby | rspec-expectations | 3.13.6 | MIT | rspec-expectations provides a simple, readable API to express expected outcomes of a code example. | <https://rspec.info> | 2026-11-09 | Low | Dependency | Dependency |
@@ -55,4 +55,4 @@
 | Ruby | unicode-display_width | 3.3.0 | MIT | [Unicode 18.0.0] Determines the monospace display width of a string using EastAsianWidth.txt, Unicode general category, Emoji specification, and other data. | <https://github.com/janlelis/unicode-display_width> | 2026-09-21 | Low | Dependency | Dependency |
 | Ruby | unicode-emoji | 4.3.0 | MIT | [Emoji 18.0] Provides Unicode Emoji data and regexes, incorporating the latest Unicode and Emoji standards | <https://github.com/janlelis/unicode-emoji> | 2026-09-21 | Low | Dependency | Dependency |
 | Ruby | uri | 1.1.2 | Ruby | URI is a module providing classes to handle Uniform Resource Identifiers | <https://github.com/ruby/uri> | 2026-10-12 | Low | Dependency | Dependency |
-| Ruby | webmock | 4.3.0 | MIT | WebMock allows stubbing HTTP requests and setting expectations on HTTP requests. | <https://github.com/bblimke/webmock> | 2026-12-05 | Low | HTTP request stubbing for tests | Stubs at the Net::HTTP layer, so GitHub REST and GraphQL calls made through httparty are intercepted without changing production code |
+| Ruby | webmock | 4.4.0 | MIT | WebMock allows stubbing HTTP requests and setting expectations on HTTP requests. | <https://github.com/bblimke/webmock> | 2026-12-08 | Low | HTTP request stubbing for tests | Stubs at the Net::HTTP layer, so GitHub REST and GraphQL calls made through httparty are intercepted without changing production code |
