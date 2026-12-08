@@ -22,6 +22,7 @@ require_relative 'licenses_job_builder'
 require_relative 'linter_job_builder'
 require_relative 'options'
 require_relative 'php_packages_builder'
+require_relative 'pr_body_job_builder'
 require_relative 'repository_configurator'
 require_relative 'slack_job_builder'
 require_relative 'status'
@@ -93,6 +94,8 @@ module GHB
       @code_deploy_pre_steps = language_builder.code_deploy_pre_steps
 
       DockerBuildJobBuilder.new(context: context).build
+
+      PrBodyJobBuilder.new(context: context).build
 
       collect_required_status_checks
 
