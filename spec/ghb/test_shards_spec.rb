@@ -36,6 +36,11 @@ RSpec.describe(GHB::TestShards) do # rubocop:disable RSpec/MultipleMemoizedHelpe
                              .run
   end
 
+  def step_env(job_id, step_name = 'RSpec')
+    new_workflow.jobs[job_id].steps.find { |step| step.name == step_name }
+                             .env
+  end
+
   def apply_ruby
     test_shards.apply(new_workflow.jobs[:ruby_unit_tests], :ruby_unit_tests, ruby_language)
   end
@@ -165,6 +170,119 @@ RSpec.describe(GHB::TestShards) do # rubocop:disable RSpec/MultipleMemoizedHelpe
 
     it 'consumes the Rails keys' do
       expect(test_shards.unused_keys).to(eq([]))
+    end
+  end
+
+  describe '#apply for Rails with SimpleCov' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:shards) { { test: 4, 'test:system': 2 } }
+
+    around do |example|
+      Dir.mktmpdir('ghb-shards') do |dir|
+        Dir.chdir(dir) do # rubocop:disable ThreadSafety/DirChdir
+          FileUtils.mkdir_p(%w[bin test])
+          File.write('bin/rails', '')
+          File.write('Gemfile.lock', "GEM\n  specs:\n    simplecov (1.3.2)\n      docile (~> 1.1)\n")
+          example.run
+        end
+      end
+    end
+
+    before do
+      ruby_job
+      apply_ruby
+    end
+
+    def step_names(job_id)
+      new_workflow.jobs[job_id].steps.map(&:name)
+    end
+
+    def aggregator_step(name)
+      new_workflow.jobs[:ruby_unit_tests].steps.find { |step| step.name == name }
+    end
+
+    it 'tells every shard test run it is a shard' do
+      envs = %i[ruby_unit_tests_test_shards ruby_unit_tests_test_system_shards].map { |id| step_env(id) }
+
+      expect(envs).to(all(eq(RAILS_ENV: 'test', SIMPLECOV_SHARD: '${{matrix.shard}}')))
+    end
+
+    it 'uploads each shard result set right after the tests' do # rubocop:disable RSpec/MultipleExpectations
+      upload = new_workflow.jobs[:ruby_unit_tests_test_shards].steps.find { |step| step.name == 'Upload Coverage' }
+
+      expect(step_names(:ruby_unit_tests_test_shards)).to(eq(['Setup', 'RSpec', 'Upload Coverage', 'Upload Failure Artifacts']))
+      expect([upload.uses, upload.if]).to(eq([GHB.external_action('actions/upload-artifact'), nil]))
+      expect(upload.with).to(eq(name: 'coverage-${{github.job}}-${{strategy.job-index}}', path: 'coverage/.resultset.json', 'include-hidden-files': true, 'if-no-files-found': 'ignore', 'retention-days': 1))
+    end
+
+    it 'sets up the job, downloads every shard result set and merges them after the shard check' do # rubocop:disable RSpec/MultipleExpectations
+      download = aggregator_step('Download Coverage')
+
+      expect(step_names(:ruby_unit_tests)).to(eq(['Check Shards', 'Setup', 'Download Coverage', 'Merge Coverage']))
+      expect([download.uses, download.with]).to(eq([GHB.external_action('actions/download-artifact'), { pattern: 'coverage-ruby_unit_tests_*', path: 'coverage-shards' }]))
+      expect(aggregator_step('Setup').uses).to(eq('cloud-officer/ci-actions/setup@v3'))
+    end
+
+    it 'merges with the repository SimpleCov configuration so its floor fails the check' do
+      expect(aggregator_step('Merge Coverage').run).to(eq(%(bundle exec ruby -e 'require "simplecov"; SimpleCov.collate(Dir["coverage-shards/*/.resultset.json"])'\n)))
+    end
+
+    it 'runs the coverage steps on the first task leg only' do
+      expect(['Setup', 'Download Coverage', 'Merge Coverage'].map { |name| aggregator_step(name).if }).to(all(eq("${{matrix.task == 'test'}}")))
+    end
+
+    it 'leaves the original job setup step untouched' do
+      expect(new_workflow.jobs[:ruby_unit_tests_test_shards].steps.first.if).to(be_nil)
+    end
+
+    it 'gives the aggregator time for the setup' do
+      expect(new_workflow.jobs[:ruby_unit_tests].timeout_minutes).to(eq(15))
+    end
+  end
+
+  describe '#apply for Rails with SimpleCov and a conditional setup step' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:shards) { { test: 2 } }
+
+    around do |example|
+      Dir.mktmpdir('ghb-shards') do |dir|
+        Dir.chdir(dir) do # rubocop:disable ThreadSafety/DirChdir
+          FileUtils.mkdir_p(%w[bin test])
+          File.write('bin/rails', '')
+          File.write('Gemfile.lock', "    simplecov (1.3.2)\n")
+          example.run
+        end
+      end
+    end
+
+    it 'keeps the step condition and adds the leg' do
+      ruby_job
+      new_workflow.jobs[:ruby_unit_tests].steps.first.do_if("${{env.CI == 'true'}}")
+      apply_ruby
+
+      expect(new_workflow.jobs[:ruby_unit_tests].steps[1].if).to(eq("${{(env.CI == 'true') && matrix.task == 'test'}}"))
+    end
+  end
+
+  describe '#apply for Rails without SimpleCov' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:shards) { { test: 2 } }
+
+    around do |example|
+      Dir.mktmpdir('ghb-shards') do |dir|
+        Dir.chdir(dir) do # rubocop:disable ThreadSafety/DirChdir
+          FileUtils.mkdir_p(%w[bin test])
+          File.write('bin/rails', '')
+          File.write('Gemfile.lock', "GEM\n  specs:\n    simplecov-html (0.13.1)\n    rails (8.1.0)\n")
+          example.run
+        end
+      end
+    end
+
+    it 'adds no coverage steps, env or longer timeout' do # rubocop:disable RSpec/MultipleExpectations
+      ruby_job
+      apply_ruby
+
+      expect(new_workflow.jobs[:ruby_unit_tests].steps.map(&:name)).to(eq(['Check Shards']))
+      expect(new_workflow.jobs[:ruby_unit_tests_test_shards].steps.map(&:name)).to(eq(['Setup', 'RSpec', 'Upload Failure Artifacts']))
+      expect([new_workflow.jobs[:ruby_unit_tests].timeout_minutes, new_workflow.jobs[:ruby_unit_tests_test_shards].steps[1].env]).to(eq([5, { RAILS_ENV: 'test' }]))
     end
   end
 
@@ -358,6 +476,15 @@ RSpec.describe(GHB::TestShards) do # rubocop:disable RSpec/MultipleMemoizedHelpe
         .run
       ).to(eq('bin/rails db:test:prepare ${{matrix.task}}'))
       expect([job.strategy, job.steps.last.with[:name]]).to(eq([{ 'fail-fast': false, matrix: { task: %w[test test:system] } }, 'failure-artifacts-${{strategy.job-index}}']))
+    end
+
+    it 'drops the shard coverage env from a Rails shard job' do
+      File.write('Gemfile.lock', "    simplecov (1.3.2)\n")
+      ruby_job
+      apply_ruby
+      job = unshard(:ruby_unit_tests_test_shards, :ruby_unit_tests, ruby_language)
+
+      expect(job.steps[1].env).to(eq(RAILS_ENV: 'test'))
     end
 
     it 'drops the Jest shard flag and has no matrix without an old aggregator' do # rubocop:disable RSpec/ExampleLength,RSpec/MultipleExpectations
