@@ -208,6 +208,23 @@ still run); on the `jest` line `--shard=i/N` is
 appended. A shard fails when no test file is found at all. Generation stops with an error if that line cannot be found. Removing the flag
 regenerates the single job.
 
+When a sharded Rails app has `simplecov` in `Gemfile.lock`, the shards also measure coverage across the whole suite.
+Each shard test step gets `SIMPLECOV_SHARD: ${{matrix.shard}}` and an `Upload Coverage` step uploads its
+`coverage/.resultset.json`. The aggregator's first task leg then runs the job's setup steps, downloads every shard result
+set and merges them with `SimpleCov.collate`, which reads the app's `.simplecov`: its `minimum_coverage` fails the check
+on the merged figure. Keep the floor out of the shards, since each one runs only part of the suite:
+
+```ruby
+# .simplecov
+SimpleCov.configure do
+  load_profile 'rails'
+  enable_coverage :branch
+  minimum_coverage line: 80, branch: 80 unless ENV.key?('SIMPLECOV_SHARD')
+end
+```
+
+`test/test_helper.rb` then starts it with `require 'simplecov'` and `SimpleCov.start`.
+
 ### Configuration Files
 
 `github-build` ships sensible defaults under `config/`. Each file below can be overridden with a CLI flag pointing at
@@ -338,6 +355,7 @@ repository. No CLI flags are needed for these; they are detected on every run.
 | `.github/pull_request_template.md` (also at the root or in `docs/`, any case) | Adds a `PR Body Check` job to `build.yml`, run on pull requests only (including body edits), that calls `cloud-officer/ci-actions/pr-body@v3` to fail a pull request whose body leaves a template section missing, empty or still a placeholder. The check uses no AI and becomes a required status check | Remove the PR template |
 | `ci_scripts/` | Adds `Xcode` to the expected branch protection status checks and, for Swift projects, drops the `Swift Unit Tests` job since Xcode Cloud runs the tests (dependency information is still collected) | Remove the `ci_scripts/` directory |
 | A language's `failure_artifacts` marker (Rails `test/system/`, `playwright.config.*`, `cypress.config.*`, Laravel Dusk `tests/Browser/`, `build.gradle*`, `pom.xml`) | Adds an `Upload Failure Artifacts` step after the test step of that language's unit test job, uploading the marker's `paths` (e.g. `tmp/screenshots`, `test-results`, `build/reports/tests`) when the job fails. The artifact name carries `strategy.job-index`, so a hand-added `strategy.matrix` on the job (for example Rails `test` / `test:system` legs run through `${{matrix.task}}` in the test step) uploads each leg separately; the matrix, the test command and the step's customised `if:`/`with:` are preserved across regenerations | Remove the marker, or the `failure_artifacts` entry from `config/languages.yaml` |
+| `simplecov` in `Gemfile.lock` with Rails `--test_shards` | Adds `SIMPLECOV_SHARD` and an `Upload Coverage` step to each Rails shard job, and a setup, `Download Coverage` and `Merge Coverage` (`SimpleCov.collate`) sequence on the aggregator's first task leg, so the app's `.simplecov` floor is checked once on the whole suite (see [Test Shards](#test-shards)) | Remove `simplecov` or the Rails `--test_shards` keys |
 | `php-packages.txt` | Installs PHP from the Ubuntu archive instead of `shivammathur/setup-php`: the packages it lists (one per line, `#` comments allowed, e.g. `php8.5-intl`) go to the `PHP-PACKAGES` env and the `php-packages` input of the PHP setup step (unit tests and CodeDeploy) and of the `phpstan`/`phpcs` linters. Those jobs keep their runner (whose image must be Ubuntu 26.04, as `ubuntu-latest` and the organization larger runners now are) and get the AWS credentials of [AWS Secrets](#aws-secrets-codedeploy-and-custom-aws-deployments) to read the signed S3 apt repository holding the extensions Ubuntu lacks | Remove `php-packages.txt` |
 | `.github/workflows/smoke.yml` | Adds that hand-maintained workflow's job names to the expected branch protection status checks so they stay required across regenerations. Matrix jobs are expanded into the names GitHub reports, e.g. `Setup action (${{ matrix.os }})` becomes `Setup action (ubuntu-latest)` and `Setup action (macos-latest)`. The workflow itself is never generated or modified | Remove `.github/workflows/smoke.yml` |
 

@@ -28,7 +28,13 @@ module GHB
     DEFAULT_ARTIFACT_NAME = 'failure-artifacts-${{strategy.job-index}}'
     SHARD_ARTIFACT_NAME = 'failure-artifacts-${{github.job}}-${{strategy.job-index}}'
     AGGREGATOR_TIMEOUT_MINUTES = 5
-    private_constant :RAILS_TASKS, :JEST_KEY, :MAX_SHARDS, :SHARD_JOB_ID, :SHARD_FILES, :RAILS_TASK_TOKEN, :RAILS_PREFIX_LINES, :RAILS_SPLIT_TEST, :RAILS_COMMAND, :RAILS_DEFAULT_COMMAND, :RAILS_FILES, :JEST_LINE, :JEST_SHARD_FLAG, :DEFAULT_ARTIFACT_NAME, :SHARD_ARTIFACT_NAME, :AGGREGATOR_TIMEOUT_MINUTES
+    COVERAGE_AGGREGATOR_TIMEOUT_MINUTES = 15
+    COVERAGE_GEM = /^ {4}simplecov \(/
+    COVERAGE_SHARD_ENV = :SIMPLECOV_SHARD
+    COVERAGE_UPLOAD_STEP = 'Upload Coverage'
+    COVERAGE_SHARD_ARTIFACT = 'coverage-${{github.job}}-${{strategy.job-index}}'
+    COVERAGE_DIR = 'coverage-shards'
+    private_constant :RAILS_TASKS, :JEST_KEY, :MAX_SHARDS, :SHARD_JOB_ID, :SHARD_FILES, :RAILS_TASK_TOKEN, :RAILS_PREFIX_LINES, :RAILS_SPLIT_TEST, :RAILS_COMMAND, :RAILS_DEFAULT_COMMAND, :RAILS_FILES, :JEST_LINE, :JEST_SHARD_FLAG, :DEFAULT_ARTIFACT_NAME, :SHARD_ARTIFACT_NAME, :AGGREGATOR_TIMEOUT_MINUTES, :COVERAGE_AGGREGATOR_TIMEOUT_MINUTES, :COVERAGE_GEM, :COVERAGE_SHARD_ENV, :COVERAGE_UPLOAD_STEP, :COVERAGE_SHARD_ARTIFACT, :COVERAGE_DIR
     public_constant :KEYS
 
     def self.shard_job?(job_id)
@@ -63,6 +69,7 @@ module GHB
       job.steps.each { |step| step.with[:name] = DEFAULT_ARTIFACT_NAME if step.with[:name] == SHARD_ARTIFACT_NAME }
 
       test_steps(job, language).each do |step|
+        step.env.delete(COVERAGE_SHARD_ENV)
         lines = step.run.lines(chomp: true).reject { |line| RAILS_PREFIX_LINES.any? { |prefix| line.match?(prefix) } }
         lines.map! { |line| line.include?(SHARD_FILES) ? line.sub(RAILS_SPLIT_TEST, ' ${{matrix.task}}').sub(RAILS_TASK_TOKEN, '${{matrix.task}}') : line }
         lines.map! { |line| line.match?(JEST_LINE) ? line.gsub(JEST_SHARD_FLAG, '') : line }
@@ -106,17 +113,51 @@ module GHB
       rails_steps = steps.select { |step| rails_line_index(step.run.lines(chomp: true)) }
       raise(ConfigError, "--test_shards #{tasks.join(', ')}: no `bin/rails ... test` command found in the #{language[:unit_test_framework_name]} step of #{base_id}") if rails_steps.empty?
 
+      coverage = simplecov?
       shard_jobs =
         tasks.map do |task|
           count = @shards[task]
           shard_job(job, :"#{base_id}_#{task.to_s.tr(':', '_')}_shards", "#{job.name} (#{task} ${{matrix.shard}}/#{count})", count) do |shard|
             test_steps(shard, language).each { |step| step.run = rails_shard_run(step.run, task, count) }
+            add_coverage_upload(shard, language) if coverage
           end
         end
 
       result = shard_result_expression(tasks, shard_jobs)
-      replace_with_aggregator(job, base_id, shard_jobs, result, { 'fail-fast': false, matrix: { task: tasks.map(&:to_s) } })
+      coverage_steps = coverage ? coverage_merge_steps(job, base_id, language, tasks.first) : []
+      replace_with_aggregator(job, base_id, shard_jobs, result, { 'fail-fast': false, matrix: { task: tasks.map(&:to_s) } }, coverage_steps)
       @consumed.concat(tasks)
+    end
+
+    def simplecov?
+      File.exist?('Gemfile.lock') && File.read('Gemfile.lock').match?(COVERAGE_GEM)
+    end
+
+    def add_coverage_upload(shard, language)
+      steps = test_steps(shard, language)
+      steps.each { |step| step.env[COVERAGE_SHARD_ENV] = '${{matrix.shard}}' }
+
+      upload = Step.new(COVERAGE_UPLOAD_STEP)
+      upload.do_uses(GHB.external_action('actions/upload-artifact'))
+      upload.do_with(name: COVERAGE_SHARD_ARTIFACT, path: 'coverage/.resultset.json', 'include-hidden-files': true, 'if-no-files-found': 'ignore', 'retention-days': 1)
+      shard.steps.insert(shard.steps.index(steps.last) + 1, upload)
+    end
+
+    def coverage_merge_steps(job, base_id, language, first_task)
+      leg = "matrix.task == '#{first_task}'"
+      tests = test_steps(job, language)
+      setup = job.steps.take_while { |step| !tests.include?(step) }
+      setup.map!(&:dup)
+      setup.each { |step| step.if = step.if ? "${{(#{step.if.to_s.delete_prefix('${{').delete_suffix('}}')}) && #{leg}}}" : "${{#{leg}}}" }
+
+      download = Step.new('Download Coverage', if: "${{#{leg}}}")
+      download.do_uses(GHB.external_action('actions/download-artifact'))
+      download.do_with(pattern: "coverage-#{base_id}_*", path: COVERAGE_DIR)
+
+      merge = Step.new('Merge Coverage', if: "${{#{leg}}}", shell: 'bash')
+      merge.do_run(%(bundle exec ruby -e 'require "simplecov"; SimpleCov.collate(Dir["#{COVERAGE_DIR}/*/.resultset.json"])'\n))
+
+      setup + [download, merge]
     end
 
     def rails_line_index(lines)
@@ -184,7 +225,7 @@ module GHB
     end
 
     # Keeps the job id, name and matrix, so required checks and downstream `needs` stay unchanged.
-    def replace_with_aggregator(job, base_id, shard_jobs, result, strategy)
+    def replace_with_aggregator(job, base_id, shard_jobs, result, strategy, extra_steps = [])
       condition = job.if.to_s.delete_prefix('${{').delete_suffix('}}')
 
       aggregator =
@@ -193,13 +234,14 @@ module GHB
           agg.do_runs_on(DEFAULT_UBUNTU_VERSION)
           agg.do_needs(job.needs + shard_jobs.map { |shard| shard.id.to_s })
           agg.do_if("${{always() && (#{condition.empty? ? 'true' : condition})}}")
-          agg.do_timeout_minutes(AGGREGATOR_TIMEOUT_MINUTES)
+          agg.do_timeout_minutes(extra_steps.empty? ? AGGREGATOR_TIMEOUT_MINUTES : COVERAGE_AGGREGATOR_TIMEOUT_MINUTES)
           agg.do_strategy(strategy) unless strategy.empty?
           agg.do_step('Check Shards') do |step|
             step.do_shell('bash')
             step.env[:RESULT] = result
             step.do_run("echo \"Shard jobs: ${RESULT}\"\n[ \"${RESULT}\" = success ]\n")
           end
+          agg.steps.concat(extra_steps)
         end
 
       jobs =

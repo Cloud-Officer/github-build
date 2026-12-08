@@ -57,6 +57,34 @@ RSpec.describe('--test_shards workflow generation') do # rubocop:disable RSpec/D
     expect(jobs['ruby_unit_tests']['steps'].find { |step| step['name'] == 'RSpec' }['run']).to(eq('bin/rails db:test:prepare ${{matrix.task}}'))
   end
 
+  context 'when the app uses SimpleCov' do
+    before { File.write('Gemfile.lock', "GEM\n  specs:\n    simplecov (1.3.2)\n") }
+
+    it 'uploads shard coverage and merges it in the aggregator' do # rubocop:disable RSpec/MultipleExpectations
+      jobs = generate(*base_argv, '--test_shards', 'test=2,test:system=1')
+
+      expect(jobs['ruby_unit_tests_test_shards']['steps'].map { |step| step['name'] }).to(include('Upload Coverage'))
+      expect(jobs['ruby_unit_tests']['steps'].map { |step| step['name'] }).to(eq(['Check Shards', 'Setup', 'Bundler', 'Download Coverage', 'Merge Coverage']))
+      expect(jobs['ruby_unit_tests']['timeout-minutes']).to(eq(15))
+    end
+
+    it 'regenerates the same coverage workflow' do
+      generate(*base_argv, '--test_shards', 'test=2,test:system=1')
+      generate
+      first = File.read(build_file)
+      generate
+
+      expect(File.read(build_file)).to(eq(first))
+    end
+
+    it 'drops the coverage steps and env when the flag is removed' do
+      generate(*base_argv, '--test_shards', 'test=2,test:system=1')
+      steps = generate(*base_argv)['ruby_unit_tests']['steps']
+
+      expect(steps.to_s).not_to(match(/Upload Coverage|Merge Coverage|SIMPLECOV_SHARD/))
+    end
+  end
+
   def run_shard(script, shard)
     File.write('bin/rails', <<~'RAILS')
       #!/usr/bin/env bash
