@@ -116,8 +116,8 @@ go:
   unit_test_framework_name: Testing
   unit_test_framework_default: go test
   latest_patches:
-    - 1.26.11
-    - 1.27.4
+    - 1.26.12
+    - 1.27.5
 js:
   short_name: js
   long_name: JavaScript
@@ -127,7 +127,7 @@ js:
     - .nvmrc
   setup_options:
     - name: node-version
-      value: 26.14.0
+      value: 26.15.0
     - name: node-always-auth
       value:
     - name: node-version-file
@@ -200,9 +200,9 @@ js:
         - cypress/screenshots
         - cypress/videos
   latest_patches:
-    - 22.23.5
-    - 24.23.0
-    - 26.14.0
+    - 22.24.0
+    - 24.24.0
+    - 26.15.0
 kotlin:
   short_name: kotlin
   long_name: Kotlin
@@ -427,7 +427,7 @@ python:
     - .python-version
   setup_options:
     - name: python-version
-      value: 3.15.2
+      value: 3.15.3
     - name: python-version-file
       value:
     - name: python-cache
@@ -463,8 +463,8 @@ python:
     - 3.11.18
     - 3.12.16
     - 3.13.18
-    - 3.14.10
-    - 3.15.2
+    - 3.14.11
+    - 3.15.3
 swift:
   short_name: swift
   long_name: Swift
