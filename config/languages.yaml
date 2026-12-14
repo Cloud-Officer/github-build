@@ -404,7 +404,7 @@ proto:
     - name: go-architecture
       value:
     - name: xcode-version
-      value: 27.2
+      value: 27.3
   dependencies:
     - dependency_file: go.mod
       install_dirs:
