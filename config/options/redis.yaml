@@ -11,7 +11,7 @@
 options:
   # Redis server version
   - name: redis-version
-    value: 9.1
+    value: 9.2
   # Port number (default: 6379)
   - name: redis-port
     value:

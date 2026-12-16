@@ -7,6 +7,8 @@
 * [Usage](#usage)
   * [Examples](#examples)
   * [Argument Persistence](#argument-persistence)
+  * [Auto Scaling Group Rollout](#auto-scaling-group-rollout)
+  * [Xcode Cloud Publish](#xcode-cloud-publish)
   * [Test Shards](#test-shards)
   * [Configuration Files](#configuration-files)
   * [Feature Triggers](#feature-triggers)
