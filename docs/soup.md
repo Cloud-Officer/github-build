@@ -11,11 +11,11 @@
 | Ruby | connection_pool | 3.0.3 | MIT | Generic connection pool for Ruby | <https://github.com/mperham/connection_pool> | 2026-11-16 | Low | Dependency | Dependency |
 | Ruby | crack | 1.0.1 | MIT | Really simple JSON and XML parsing, ripped from Merb and Rails. | <https://github.com/jnunemaker/crack> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | csv | 3.3.7 | Ruby | The CSV library provides a complete interface to CSV files and data | <https://github.com/ruby/csv> | 2026-11-03 | Low | Dependency | Dependency |
-| Ruby | date | 3.7.0 | Ruby | The official date library for Ruby. | <https://github.com/ruby/date> | 2026-12-14 | Low | Dependency | Dependency |
+| Ruby | date | 3.7.1 | Ruby | The official date library for Ruby. | <https://github.com/ruby/date> | 2026-12-18 | Low | Dependency | Dependency |
 | Ruby | diff-lcs | 1.6.2 | MIT | Diff::LCS computes the difference between two Enumerable sequences using the | <https://github.com/halostatue/diff-lcs> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | drb | 2.3.0 | Ruby | Distributed object system for Ruby | <https://github.com/ruby/drb> | 2026-12-08 | Low | Dependency | Dependency |
-| Ruby | hashdiff | 1.3.0 | MIT | Hashdiff is a diff lib to compute the smallest difference between two hashes | <https://github.com/liufengyun/hashdiff> | 2026-11-23 | Low | Dependency | Dependency |
-| Ruby | httparty | 0.25.1 | MIT | Makes http fun! Also, makes consuming restful web services dead easy. | <https://github.com/jnunemaker/httparty> | 2026-11-23 | High | HTTP client for the GitHub REST and GraphQL API calls and the gitignore.io template fetch | Industry-standard Ruby HTTP client with active maintenance and security updates |
+| Ruby | hashdiff | 2.0.0 | MIT | Hashdiff is a diff lib to compute the smallest difference between two hashes | <https://github.com/liufengyun/hashdiff> | 2026-12-18 | Low | Dependency | Dependency |
+| Ruby | httparty | 0.25.1 | MIT | Makes http fun! Also, makes consuming restful web services dead easy. | <https://github.com/jnunemaker/httparty> | 2026-11-23 | High | HTTP client for the GitHub REST API calls and the gitignore.io template fetch | Industry-standard Ruby HTTP client with active maintenance and security updates |
 | Ruby | i18n | 1.15.2 | MIT | New wave Internationalization support for Ruby. | <https://github.com/ruby-i18n/i18n> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | json | 3.3.1 | Ruby | A JSON implementation as a JRuby extension. | <https://github.com/ruby/json> | 2026-12-16 | Low | Dependency | Dependency |
 | Ruby | language_server-protocol | 3.17.0.6 | MIT | A Language Server Protocol SDK | <https://github.com/mtsmfm/language_server-protocol-ruby> | 2026-05-22 | Low | Dependency | Dependency |
@@ -28,7 +28,7 @@
 | Ruby | parallel | 2.3.0 | MIT | Run any kind of code in parallel processes | <https://github.com/grosser/parallel> | 2026-10-03 | Low | Dependency | Dependency |
 | Ruby | parser | 3.3.14.0 | MIT | A Ruby parser written in pure Ruby. | <https://github.com/whitequark/parser> | 2026-11-19 | Low | Dependency | Dependency |
 | Ruby | prism | 2.3.0 | MIT | Prism Ruby parser | <https://github.com/ruby/prism> | 2026-12-14 | Low | Dependency | Dependency |
-| Ruby | psych | 5.5.4 | MIT | Psych is a YAML parser and emitter | <https://github.com/ruby/psych> | 2026-12-14 | Low | YAML parser for the config files and existing workflows, and emitter for the generated workflows | Ruby standard library gem maintained by the Ruby core team |
+| Ruby | psych | 5.5.5 | MIT | Psych is a YAML parser and emitter | <https://github.com/ruby/psych> | 2026-12-18 | Low | YAML parser for the config files and existing workflows, and emitter for the generated workflows | Ruby standard library gem maintained by the Ruby core team |
 | Ruby | public_suffix | 7.1.0 | MIT | PublicSuffix can parse and decompose a domain name into top level domain, domain and subdomains. | <https://simonecarletti.com/code/publicsuffix-ruby> | 2026-12-02 | Low | Dependency | Dependency |
 | Ruby | racc | 1.8.1 | Ruby | Racc is an LALR(1) parser generator. | <https://github.com/ruby/racc> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | rainbow | 3.1.1 | MIT | Colorize printed text on ANSI terminals | <https://github.com/sickill/rainbow> | 2026-05-22 | Low | Dependency | Dependency |
@@ -54,5 +54,5 @@
 | Ruby | tzinfo | 2.0.6 | MIT | TZInfo provides access to time zone data and allows times to be converted using time zone rules. | <https://tzinfo.github.io> | 2026-05-22 | Low | Dependency | Dependency |
 | Ruby | unicode-display_width | 3.3.0 | MIT | [Unicode 18.0.0] Determines the monospace display width of a string using EastAsianWidth.txt, Unicode general category, Emoji specification, and other data. | <https://github.com/janlelis/unicode-display_width> | 2026-09-21 | Low | Dependency | Dependency |
 | Ruby | unicode-emoji | 4.3.0 | MIT | [Emoji 18.0] Provides Unicode Emoji data and regexes, incorporating the latest Unicode and Emoji standards | <https://github.com/janlelis/unicode-emoji> | 2026-09-21 | Low | Dependency | Dependency |
-| Ruby | uri | 1.1.3 | Ruby | URI is a module providing classes to handle Uniform Resource Identifiers | <https://github.com/ruby/uri> | 2026-12-14 | Low | Dependency | Dependency |
-| Ruby | webmock | 5.1.0 | MIT | WebMock allows stubbing HTTP requests and setting expectations on HTTP requests. | <https://github.com/bblimke/webmock> | 2026-12-14 | Low | HTTP request stubbing for tests | Stubs at the Net::HTTP layer, so GitHub REST and GraphQL calls made through httparty are intercepted without changing production code |
+| Ruby | uri | 1.1.4 | Ruby | URI is a module providing classes to handle Uniform Resource Identifiers | <https://github.com/ruby/uri> | 2026-12-18 | Low | Dependency | Dependency |
+| Ruby | webmock | 5.1.1 | MIT | WebMock allows stubbing HTTP requests and setting expectations on HTTP requests. | <https://github.com/bblimke/webmock> | 2026-12-18 | Low | HTTP request stubbing for tests | Stubs at the Net::HTTP layer, so GitHub REST calls made through httparty are intercepted without changing production code |
