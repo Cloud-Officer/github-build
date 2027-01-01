@@ -122,6 +122,7 @@ Reading current build file .github/workflows/build.yml...
     Detecting languages...
         Enabling Shell Script...
         Enabling Ruby...
+    Adding PR body check...
     Adding auto-approve workflow...
 Updating .gitignore...
     Detected templates: eclipse, emacs, jetbrains, linux, macos, netbeans, nova, ruby, rubymine, sublimetext, vim, visualstudiocode, windows
@@ -230,7 +231,8 @@ end
 ### Configuration Files
 
 `github-build` ships sensible defaults under `config/`. Each file below can be overridden with a CLI flag pointing at
-your own copy. Required top-level keys are validated at startup — a missing key fails fast with a clear `ConfigError`.
+your own copy; the path is resolved relative to the `github-build` installation directory, not the current project.
+Required keys are validated at startup — a missing key fails fast with a clear `ConfigError`.
 
 #### Linters (`--linters_config_file`, default `config/linters.yaml`)
 
@@ -383,7 +385,7 @@ retired, and is left alone.
 
 #### AWS Secrets (CodeDeploy and Custom AWS Deployments)
 
-Required when using CodeDeploy (`--application_name`) or custom AWS deployments (`.aws` file present). The generated
+Required when using CodeDeploy (`appspec.yml` present) or custom AWS deployments (`.aws` file present). The generated
 Vercel deployment jobs also forward these credentials to the shared setup step, so they appear in Vercel-only
 repositories as well.
 
