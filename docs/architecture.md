@@ -25,8 +25,13 @@ flowchart TD
     MANAGERS --> RULES["GHB::GitignoreRules<br>pure gitignore rule logic"]
     RULES --> MIXINS
     MANAGERS --> API["GHB::GitHubAPIClient<br>REST, timeouts, rate-limit retries"]
+    APP -->|default branch lookup| API
     API --> GITHUB(["GitHub REST API"])
     MANAGERS --> GIO(["gitignore.io API"])
+    BUILDERS --> SHARDS["GHB::TestShards<br>unit-test job splitting"]
+    SHARDS --> MODEL
+    APP --> CHECKS["GHB::CheckNames<br>required-check names"]
+    MANAGERS --> CHECKS
     BUILDERS --> MODEL["Workflow model<br>GHB::Workflow, GHB::Job, GHB::Step<br>sharing GHB::CopyableProperties"]
     MANAGERS --> MODEL
     MODEL --> OUT["Generated output<br>.github/workflows/build.yml,<br>docker.yml, auto-approve.yml<br>.gitignore, linter config files"]
@@ -46,7 +51,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 5. Post-generation managers handle output: `DependabotManager`, `AutoApproveManager`, `DockerhubManager`, `GitignoreManager`, and `RepositoryConfigurator`
 6. `GitignoreManager` delegates pure rule logic (template detection, content transforms) to `GHB::GitignoreRules`
 7. `FileScanner` mixin provides shared pure-Ruby file operations to builders that need file pattern matching
-8. `GitHubAPIClient` centralizes GitHub REST API calls with retry logic for `RepositoryConfigurator`
+8. `GitHubAPIClient` centralizes GitHub REST API calls with retry logic for `RepositoryConfigurator` and for the default-branch lookup in `Application`
 9. `Workflow`, `Job`, and `Step` classes model the GitHub Actions YAML structure
 
 ## Software units
@@ -116,7 +121,9 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **Private Methods:**
 
-- `detect_default_branch`: Detects repository default branch via git (`origin/HEAD`), warning and falling back to `master` when it cannot be resolved
+- `detect_default_branch`: Detects the repository default branch, trying in order the local `origin/HEAD` ref, `remote_default_branch` and `api_default_branch`, then warning and falling back to `master` when none resolves it
+- `remote_default_branch`: Asks the `origin` remote with `git ls-remote --symref origin HEAD`, with git terminal prompts disabled
+- `api_default_branch`: Reads `default_branch` from the GitHub REST API through `GHB::GitHubAPIClient`, only when `GITHUB_TOKEN` is set and an `origin` remote exists; any error yields `nil`
 - `configure_options(argv)`: Creates and parses `Options` from command-line arguments, re-raising `OptionParser::ParseError` as `ConfigError`
 - `validate_config!`: Validates all YAML configuration files exist and have valid syntax, parsing them with `ConfigLoader#parse_config` so validation and runtime loads accept the same YAML
 - `validate_config_schema(name, relative_path, data)`: Validates YAML schema structure, dispatching service options files to `validate_option_entries` and the external actions manifest to `GHB.validate_external_actions!`
@@ -145,6 +152,9 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `GHB::Options`
 - `GHB::Status`
 - `GHB::BuildContext`
+- `GHB::CheckNames`
+- `GHB::GitHubAPIClient`
+- `GHB::TestShards`
 - `GHB::Workflow`
 - `GHB::VariablesJobBuilder`
 - `GHB::LinterJobBuilder`
@@ -182,6 +192,9 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `initialize(argv)`: Sets up option parser with defaults
 - `parse`: Parses command-line arguments
 - `args_comment`: Generates comment header for persisting arguments
+- `asg_rollout_instances`: Returns the configured instances, defaulting to `[application_name]`
+- `strict_version_check_for?(key)`: Returns whether a language or service is auto-updated to its recommended version, combining `strict_version_check` and `relaxed_version_keys`
+- `self.checked_list(value, pattern, flag, expected)`: Splits a comma separated flag value and raises `ConfigError` when it is empty or an item does not match `pattern`
 
 **Private Methods:**
 
@@ -219,8 +232,14 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `EPHEMERAL_FLAGS`: One-shot flags (e.g. `--sync_required_status_checks`) that are stripped from `original_argv` so they are not persisted to the generated workflow header
 - `ARGS_COMMENT_PREFIX`: The `# github-build` prefix of the argument comment written as the first line of the generated workflow and read back on the next run
-- `REMOVED_FLAGS`: Flags removed from the CLI (`--mono_repo`, `--options-elasticsearch`) that may still linger in a downstream repo's persisted `build.yml` header; stripped with a warning during replay so old headers self-heal
+- `REMOVED_FLAGS`: Flags removed from the CLI (`--mono_repo`, `--options-elasticsearch`, `--skip_dependabot`, `--only_dependabot`, `--skip_codeql`) that may still linger in a downstream repo's persisted `build.yml` header; stripped with a warning during replay so old headers self-heal
 - `REMOVED_VALUE_FLAGS`: The removed flags that took a separate value argument (`--options-elasticsearch`), so `strip_removed_flags` also drops the value that follows the bare flag
+- `ASG_ROLLOUT_ENVIRONMENT` / `ASG_ROLLOUT_INSTANCE`: Patterns the `--asg_rollout_environments` and `--asg_rollout_instances` items must match
+
+**Internal Dependencies:**
+
+- `GHB::Status`
+- `GHB::TestShards`
 
 **External Dependencies:**
 
@@ -398,6 +417,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **External Dependencies:**
 
 - `fileutils` (Ruby stdlib)
+- `json` (reads the `type` field of `package.json`)
 
 ### GHB::LicensesJobBuilder
 
@@ -436,11 +456,13 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `find_subdir_dependencies(dependency, excluded_paths)`: Finds a dependency file in sub-project directories up to `SUBDIR_DEPENDENCY_SCAN_DEPTH` levels below the repo root
 - `build_mono_dependency_steps(job, language, mono_dependency_locations)`: Emits the per-subdirectory install and test steps. A dependency marked `package_manager_once` in `languages.yaml` installs a system-wide tool rather than a sub-project's dependencies, so its install step is emitted once per job instead of once per detected directory
 - `version_file_input(version_file)`: The Setup input that makes the ci-actions setup install a language from its version file, replacing the `<language>-version` input in a carried Setup step: `ruby-version: default` for `.ruby-version` (`ruby/setup-ruby` has no version-file input and reads the file on `default`), otherwise `<language>-version-file: <file>`. It is set after the defaults are applied, since the setup action installs only the languages named in its inputs unless its `detect-version-files` fallback is on
-- `add_setup_options(setup_options, options, version_file)`: Routes each setup option to `reconcile_version_file` when a version file supplies it, otherwise to `merge_env_option`
+- `add_setup_options(setup_options, options, version_key, version_file)`: Routes each setup option to `reconcile_version_file` when a version file supplies it, otherwise to `merge_env_option`. `version_key` is the language short name or service the options belong to, looked up in `Options#strict_version_check_for?`
 - `reconcile_unused_version_file(language)`: When a language's files are found but none of its dependency files is, still reconciles its first existing version file against the matching setup option, so a version file stays in step with the recommended version even though no unit-test job is generated
-- `reconcile_version_file(option, version_file)`: Compares the version file against the recommended value; in strict mode rewrites the file, otherwise warns and keeps it. `version_file_mismatch?` treats a version file pinning fewer segments (`8.5` against `8.5.11`) as matching
-- `sync_ruby_version_files(version)` / `sync_file_version(file, pattern, version)`: In strict mode, propagate the `.ruby-version` value into the `ruby` line of `Gemfile`, the `RUBY VERSION` block of `Gemfile.lock` and an `ARG RUBY_VERSION=` line of `Dockerfile`, so a pinned Ruby cannot drift from the version file
-- `merge_env_option(setup_options, option)`: Stores a setup option as a workflow-level `env` value referenced from the Setup step; on a mismatch with the recommended value, strict mode updates only `*VERSION*` variables and otherwise the existing value is kept with a warning
+- `reconcile_version_file(option, version_file, version_key)`: Compares the version file against the recommended value. In strict mode it rewrites the file to the recommended version; otherwise it warns and moves the file only to the newest patch of its pinned minor (`latest_patch`), keeping it when there is none. `version_file_mismatch?` treats a version file pinning fewer segments (`8.5` against `8.5.11`) as matching
+- `latest_patch(version_key, file_version)`: Returns the newer patch the language's `latest_patches` lists for the minor of an `X.Y.Z` version, or `nil`
+- `validate_relaxed_version_keys(languages)`: Raises `ConfigError` when `--no_strict_version_check` names a key that is neither a language short name nor a service
+- `sync_ruby_version_files(version)` / `sync_file_version(file, pattern, version)`: In strict mode, or when `.ruby-version` was moved to a newer patch, propagate the `.ruby-version` value into the `ruby` line of `Gemfile`, the `RUBY VERSION` block of `Gemfile.lock` and an `ARG RUBY_VERSION=` line of `Dockerfile`, so a pinned Ruby cannot drift from the version file
+- `merge_env_option(setup_options, option, version_key)`: Stores a setup option as a workflow-level `env` value referenced from the Setup step; on a mismatch with the recommended value, strict mode updates only `*VERSION*` variables and otherwise the existing value is kept with a warning
 
 **Constants:**
 
@@ -454,6 +476,10 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Attributes:**
 
 - `code_deploy_pre_steps`: Pre-deployment steps collected during language detection (read-only)
+
+**Internal Dependencies:**
+
+- `GHB::TestShards`
 
 **External Dependencies:**
 
@@ -521,6 +547,10 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `initialize(context:, code_deploy_pre_steps:)`: Accepts a `GHB::BuildContext` and the collected pre-deployment steps
 - `build`: Creates CodeDeploy packaging and per-environment deployment jobs
 - `build_rollout_steps`: Appends one `<Tier> ASG Rollout (<environment>)` step running `cloud-officer/ci-actions/codedeploy/asg-rollout` with `GHB.secrets(:aws)`, the environment and `asg_rollout_instances` to the deploy job of each `--asg_rollout_environments` entry's tier; without the option the deploy jobs keep their single step
+
+**Constants:**
+
+- `TEST_ONLY_SETUP_INPUTS`: Setup inputs (`apt-packages` and the `mongodb-`, `mysql-`, `opensearch-`, `rabbitmq-` and `redis-` prefixes) removed from the Setup pre-step, since the unit tests need them but packaging a deploy bundle does not
 
 ### GHB::VercelJobBuilder
 
@@ -731,6 +761,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 **Internal Dependencies:**
 
+- `GHB::CheckNames`
 - `GHB::GitHubAPIClient`
 
 **External Dependencies:**
@@ -748,13 +779,14 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Key Components:**
 
 - `initialize(name)`: Creates workflow with name
-- `read(file)`: Parses existing workflow YAML file with `Psych.safe_load` and YAML aliases enabled (anchors are expanded, so the rewritten file has none), normalizing `github_token:` keys to `github-token:`. Raises `ConfigError` naming the file on any YAML load failure (syntax error or a type `safe_load` disallows, such as an unquoted date), a document root that is not a mapping, or a job or step that is not a mapping
-- `adopt_aws_role`: Moves every step whose `with:` still carries exactly `GHB::LEGACY_AWS_CREDENTIALS` onto the current `:aws` bundle (other inputs, the region included, are kept; customised keys are left alone), because `Step#default_with` would otherwise copy the key-only references forward on every regeneration. Then grants `id-token: write` to each job with an `aws-role-to-assume` step, without which the runner issues no OIDC token: a job with no permissions of its own first inherits the workflow's (or `contents: read`), since a job-level block replaces them entirely. Idempotent
+- `read(file)`: Parses existing workflow YAML file with `Psych.safe_load` and YAML aliases enabled (anchors are expanded, so the rewritten file has none), normalizing `github_token:` keys to `github-token:`. Raises `ConfigError` naming the file on any YAML load failure (syntax error or a type `safe_load` disallows, such as an unquoted date), a document root that is not a mapping, a job or step that is not a mapping, or a workflow or job `permissions:` value that is neither a mapping nor `read-all` / `write-all` (`validate_permissions`)
+- `adopt_aws_role`: Moves every step whose `with:` still carries exactly `GHB::LEGACY_AWS_CREDENTIALS` onto the current `:aws` bundle (other inputs, the region included, are kept; customised keys are left alone), because `Step#default_with` would otherwise copy the key-only references forward on every regeneration. Then grants `id-token: write` to each job with an `aws-role-to-assume` step, without which the runner issues no OIDC token: a job with no permissions of its own first inherits the workflow's (or `contents: read`), since a job-level block replaces them entirely. Scalar permissions are handled by `with_id_token`: `write-all` is kept and `read-all` is expanded to `READ_ALL_PERMISSIONS` plus `id-token: write`. Idempotent
 - `write(file, header:)`: Writes workflow to YAML file, rewriting `${GITHUB_*}` references to `${{github.*}}` in YAML values via `rewrite_github_refs` while preserving them in shell `run:` bodies (where they are runner-exported env vars). `${{secrets.GITHUB_TOKEN}}` is deliberately **not** rewritten to `${{secrets.GH_PAT}}`: the former blanket rewrite put a long-lived org-scoped PAT into every step's environment and silently overrode a `GITHUB_TOKEN` a user had set on purpose in a preserved job. The rewrite that does run goes the other way — `rewrite_retired_secrets` replaces every `GHB::RETIRED_SECRETS` reference (`${{secrets.GH_PAT}}`) with `${{github.token}}`, `run:` bodies included, since a retired secret is dead in every position it can appear. A step needing more than the run token names an explicit, still-live secret
 - `prune_env(keys)`: Deletes each of the given workflow-level env keys that nothing outside the `env:` block references as `env.KEY` or `env['KEY']`, so env values left by a generator option that no longer applies do not accumulate across regenerations. Keys outside the given list are never touched, and nothing is pruned when the workflow indexes `env[...]` with a dynamic expression, since any key could then be in use
 - `do_job(id, &block)`: DSL method to define jobs. A block taking one parameter is yielded the `GHB::Job`, so builders call its DSL on an explicit receiver; a zero-arity block is `instance_eval`ed against the job for the older implicit-receiver form
+- `carry_job(id, from:, source_id:, &block)`: Like `do_job`, but first carries the properties of the job `source_id` (default `id`) of the `from` workflow over through `Job#carry_over`, so hand-made edits survive regeneration
 - `do_name`, `do_run_name`, `do_on`, `do_permissions`, `do_env`, `do_defaults`, `do_concurrency`: DSL setters for the top-level workflow keys
-- `deploy_needs`: Returns the job ids a deploy job must wait on — every job defined at the moment it is called, so the first deploy builder to run gets the variables, linter, licenses, unit-test and Docker build jobs
+- `deploy_needs`: Returns the job ids a deploy job must wait on — every job defined at the moment it is called, so the first deploy builder to run gets the variables, linter, licenses, unit-test, Docker build and PR body jobs
 - `deploy_if_statement`: Returns the shared `if:` guard applied to deploy jobs
 - `to_h`: Converts workflow to hash for YAML serialization
 
@@ -765,6 +797,8 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Constants:**
 
 - `GITHUB_ENV_VAR_REGEX`: Matches the `${GITHUB_*}` shell-style references that `rewrite_github_refs` converts to `${{github.*}}` in YAML values
+- `SCALAR_PERMISSIONS`: The non-mapping `permissions:` values GitHub accepts (`read-all`, `write-all`)
+- `READ_ALL_PERMISSIONS`: The per-scope read mapping equivalent to `read-all`, used when `id-token: write` must be added to it
 
 **External Dependencies:**
 
@@ -797,6 +831,9 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `initialize(id)`: Creates job with identifier
 - `copy_properties(object, properties)`: Copies properties from another job, defaulting to `COPYABLE_PROPERTIES` (provided by `GHB::CopyableProperties`)
 - `do_step(name, options, &block)`: DSL method to define steps. Like `Workflow#do_job`, a one-parameter block is yielded the `GHB::Step` while a zero-arity block is `instance_eval`ed against it
+- `carry_over(old_job)`: Copies the properties of a previously generated job and records it as `carried_from`
+- `carry_step(name, from:, &block)`: Like `do_step`, but first copies the properties of the step with the same name in `from` (default `carried_from`)
+- `self.evaluate(target, block)`: Runs a DSL block against a job or step, by yielding or by `instance_eval` depending on its arity
 - `do_name`, `do_permissions`, `do_needs`, `do_if`, `do_runs_on`, `do_environment`, `do_concurrency`, `do_outputs`, `do_env`, `do_defaults`, `do_timeout_minutes`, `do_strategy`, `do_continue_on_error`, `do_container`, `do_services`, `do_uses`, `do_with`, `do_secrets`: DSL setters for the job keys
 - `to_h`: Converts job to hash for YAML serialization, emitting `timeout-minutes` as `GHB::DEFAULT_JOB_TIMEOUT_MINUTES` when the job sets none
 
@@ -809,6 +846,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `id`, `name`, `permissions`, `needs`, `if`, `runs_on`, `environment`
 - `concurrency`, `outputs`, `env`, `defaults`, `steps`, `timeout_minutes`, `strategy`
 - `continue_on_error`, `container`, `services`, `uses`, `with`, `secrets`
+- `carried_from` (read-only): the previously generated job this one was carried from, if any
 
 ### GHB::Step
 
@@ -834,6 +872,10 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `id`, `if`, `name`, `uses`, `run`, `shell`, `with`, `env`
 - `continue_on_error`, `timeout_minutes`
+
+**External Dependencies:**
+
+- `active_support/core_ext/object/deep_dup`
 
 ### Configuration Files
 
@@ -867,6 +909,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - Updates `config/options/*.yaml` with latest service versions
 - Uses `yq` for YAML manipulation (always invoked as `yq e --indent=2 ... -i <file>`)
 - `require_version(name, value, min_major)`: Aborts with `::error::could not resolve the latest <name> version` when a lookup resolves to an empty or `null` value, so a failed upstream fetch can never write an empty version into a config file. With the optional `min_major`, also aborts when the resolved major version is below it — used for MongoDB, whose committed major is passed so a bad lookup cannot downgrade it
+- `write_patches(name, language, product)`: Writes the `latest_patches` list of Go, Node.js, PHP, Python and Ruby in `config/languages.yaml` from the release lines endoflife.date lists as not yet end of life, and aborts when none can be resolved
 
 **Behavior:** Runs under `set -euo pipefail`; because the filter stages (`jq`, `grep`, `sort`, `tail`) exit 0 on empty input, each lookup pipeline ends with `|| true` and is validated by `require_version`. The AWS-first service lookups (Aurora MySQL, ElastiCache Valkey, OpenSearch) still degrade to their public fallback when the AWS CLI is unavailable; MongoDB is resolved from the upstream `mongodb/mongo` tags only, since DocumentDB engine versions are not MongoDB server releases, and an unresolved or unsupported Valkey version degrades to the `latest` tag. Covered by `tests/update_versions.bats`, which stubs `curl`/`aws`/`mise` and runs against a throwaway copy of `config/`.
 
@@ -880,7 +923,8 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 
 - `main`: Parses `--apply` / `--pr-body-file`, reads the manifest, resolves bumps, and optionally rewrites the manifest and emits a PR body with a bumps table and truncated upstream release notes
 - `resolve_bump(org/repo, version)`: Determines the new version for a ref — floating major tags (`vN`) bump only when the upstream major increases; exact semver pins bump to the latest strictly-newer release; SHA pins and branch pins are skipped
-- `manifest_entries`, `latest_version`, `tag_exists`, `version_gt`, `apply_bump`: Pure, individually-testable helpers (covered by `tests/bump-actions.bats`)
+- `manifest_entries`, `latest_version`, `tag_exists`, `version_gt`, `apply_bump`: Individually-testable helpers (covered by `tests/bump-actions.bats`)
+- `is_valid_version`: Accepts only plain numeric versions with an optional leading `v`; `latest_version` ignores any other upstream release tag and `apply_bump` refuses to write one, since upstream tag names are untrusted input to `sed`
 
 **Behavior:** Skips `cloud-officer/*` actions (versioned separately via `CI_ACTIONS_VERSION`); honors `BUMP_MANIFEST` to override the manifest path for testing; requires an authenticated `gh` on `PATH`.
 
@@ -939,7 +983,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 4. Scans up to two directory levels below the repo root for sub-project dependency files (excluding vendored/ignored directories) and generates per-subdirectory package manager and test steps
 5. Checks dependency files (including sub-project files) for database dependencies (MongoDB, MySQL, Redis, OpenSearch) using `file_contains?`
 6. Detects version files (`.ruby-version`, `.nvmrc`, etc.) and validates against recommended versions
-7. Merges setup options with version validation (strict mode auto-updates version files and env vars to recommended values, non-strict warns). A version file pinning fewer segments than the recommendation is not a mismatch, and in strict mode the `.ruby-version` value is also written into `Gemfile`, `Gemfile.lock` and a `Dockerfile` `ARG RUBY_VERSION=` line
+7. Merges setup options with version validation (strict mode auto-updates version files and env vars to recommended values, non-strict warns, keeps env vars and moves an `X.Y.Z` version file only to the newest patch of its minor). A version file pinning fewer segments than the recommendation is not a mismatch, and in strict mode, or after such a patch update, the `.ruby-version` value is also written into `Gemfile`, `Gemfile.lock` and a `Dockerfile` `ARG RUBY_VERSION=` line
 8. Creates unit test workflow job with appropriate setup, package manager, and test steps
 9. For Swift projects with Xcode Cloud (`ci_scripts` directory), builds the unit test job so its dependency steps are still collected (CodeDeploy pre-steps, `Podfile.lock` licenses step), then deletes the job from the workflow
 
@@ -964,7 +1008,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 
 **Security Considerations:**
 
-- Called from `execute` immediately after `LanguageJobBuilder` and `DockerBuildJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder`, so only the variables, linter, licenses, unit-test and Docker build jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must never block a merge
+- Called from `execute` immediately after `LanguageJobBuilder`, `DockerBuildJobBuilder` and `PrBodyJobBuilder` and *before* `CodeDeployJobBuilder`, `VercelJobBuilder`, `AwsJobBuilder`, `XcodeCloudJobBuilder` and `SlackJobBuilder`, so only the variables, linter, licenses, unit-test, Docker build and PR body jobs become required checks — deploy and notification jobs are gated by `deploy_if_statement` and must never block a merge
 - A wrong expansion is a merge-gate defect in both directions: a name GitHub never reports blocks every PR, and a missing name lets unverified code merge
 
 ### Repository Settings Configuration
@@ -978,7 +1022,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 1. Validates `GITHUB_TOKEN` environment variable is present
 2. Retrieves current repository info via `GitHubAPIClient` to check visibility (public/private) and to adopt the default branch GitHub reports when it differs from the locally detected one
 3. Reads the `github-build` repository ruleset, and the classic branch protection rule of the default branch (404 when absent); the ruleset is the source of truth, the classic rule is only used to carry checks and allowances over on the first run after the migration
-4. Augments the checks collected from generated workflow jobs (the variables, linter, licenses, unit-test and Docker build jobs only — deploy and notification jobs are built after collection and are deliberately not required; matrix jobs already expanded into their per-combination check names by `GHB::Application#collect_required_status_checks`) with a `Vercel` check (when `GHB.vercel?` is true) and the job names of a hand-maintained `.github/workflows/smoke.yml`. CodeQL languages are logged for visibility only — CodeQL default setup runs in "smart mode" and is intentionally not made a required check
+4. Augments the checks collected from generated workflow jobs (the variables, linter, licenses, unit-test, Docker build and PR body jobs only — deploy and notification jobs are built after collection and are deliberately not required; matrix jobs already expanded into their per-combination check names by `GHB::Application#collect_required_status_checks`) with a `Vercel` check (when `GHB.vercel?` is true) and the job names of a hand-maintained `.github/workflows/smoke.yml`. CodeQL languages are logged for visibility only — CodeQL default setup runs in "smart mode" and is intentionally not made a required check
 5. Discovers Xcode Cloud checks dynamically when `ci_scripts` directory exists: extracts from the existing ruleset or classic rule, or from commit statuses on the default branch for new repos; finding none is a counted warning
 6. Compares existing checks with expected checks (only for existing protection). Checks that are only missing are added automatically, since that only tightens protection. When the remote list has extra checks (a renamed or removed job, or a check added by hand), it raises an error unless `--sync_required_status_checks` is set or the user confirms at the interactive prompt (offered only when stdin is a terminal). Either way, when syncing the remote check list is rebuilt from `expected_checks` while preserving `integration_id` values for existing entries (so integration-specific configurations such as Xcode Cloud checks are not clobbered)
 7. Builds the ruleset targeting `~DEFAULT_BRANCH`: no deletion, no force pushes (`non_fast_forward`), required signatures, a `pull_request` rule (one approval, code-owner review, last-push approval, stale-review dismissal, conversation resolution, squash/rebase merges) and the required status checks. Bypass actors and the review dismissal restriction are kept from the current state; classic bypass allowances become `pull_request`-mode bypass actors, so they can merge a pull request without meeting the rules but cannot push to the branch directly
@@ -1039,7 +1083,8 @@ The list is validated on every architecture review for accuracy (Requirements ma
 - Submodule paths read from `.gitmodules` are confined to the repository (`GHB::LinterJobBuilder#relative_in_repo?` / `inside_repo?`) before they are scanned or symlinked
 - Exclusion entries are regexp-escaped and matched as whole path segments (`GHB::FileScanner#excluded_paths_pattern`)
 - The gitignore.io response is validated by `GHB::GitignoreRules#validate_template!` before `.gitignore` is touched
-- An existing workflow file must parse to a mapping of job and step mappings (`GHB::Workflow#read`)
+- An existing workflow file must parse to a mapping of job and step mappings with valid `permissions:` values (`GHB::Workflow#read`)
+- Upstream release tags are checked by `is_valid_version` in `bump-actions/bump-actions.sh` before they are written to `config/actions.yaml`
 
 **Secrets Management:**
 
@@ -1052,7 +1097,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 
 ### Error Handling
 
-- `GHB::ConfigError` raised for configuration validation failures (missing or malformed YAML, an external action absent from `config/actions.yaml`, an unknown command-line option, a malformed existing workflow, a missing `GITHUB_TOKEN`, or a gitignore.io fetch that failed or returned a rejected body)
+- `GHB::ConfigError` raised for configuration validation failures (missing or malformed YAML, an external action absent from `config/actions.yaml`, an unknown command-line option or invalid option value, a malformed existing workflow, a missing `GITHUB_TOKEN`, or a gitignore.io fetch that failed or returned a rejected body)
 - `GHB::GitHubAPIError` raised by `GHB::GitHubAPIClient` for unexpected REST response codes, carrying the method, URL, status, and a truncated response body for diagnosis
 - `GHB::RepositorySettingsError` raised by `GHB::RepositoryConfigurator` when repository settings could not be applied (required-status-check mismatch, or a ruleset GitHub did not apply as requested)
 - All three are rescued by the top-level `StandardError` handler in `bin/github-build.rb`, which also prints the `cause` chain, with backtrace output DEBUG-only via `ENV['DEBUG']`

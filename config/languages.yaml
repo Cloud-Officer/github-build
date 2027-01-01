@@ -377,11 +377,10 @@ php:
         - tests/Browser/screenshots
         - tests/Browser/console
   latest_patches:
-    - 8.2.36
-    - 8.3.37
-    - 8.4.28
-    - 8.5.13
-    - 8.6.0
+    - 8.3.38
+    - 8.4.29
+    - 8.5.14
+    - 8.6.1
 proto:
   short_name: proto
   long_name: Protocol Buffer
@@ -531,7 +530,7 @@ ruby:
     - .ruby-version
   setup_options:
     - name: ruby-version
-      value: 4.0.10
+      value: 4.1.0
     - name: ruby-rubygems
       value:
     - name: ruby-bundler
@@ -567,6 +566,7 @@ ruby:
     - 3.3.14
     - 3.4.13
     - 4.0.10
+    - 4.1.0
 # Directories to exclude from file scanning that are NOT package manager install dirs.
 # Combined with install_dirs values from dependency entries to form the complete exclusion list.
 # This combined set is also the single source of truth rendered into each linter
