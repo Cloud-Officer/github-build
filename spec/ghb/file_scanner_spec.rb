@@ -224,6 +224,20 @@ RSpec.describe(GHB::FileScanner) do
       end
     end
 
+    it 'matches ignored paths exactly, also when the scan starts inside an ignored folder' do # rubocop:disable RSpec/ExampleLength
+      Dir.mktmpdir('ghb-gitignore-test') do |repo|
+        system('git', 'init', '--quiet', repo, out: File::NULL, err: File::NULL)
+        File.write("#{repo}/.gitignore", "cache/\nsecret.rb\n")
+        FileUtils.mkdir_p(["#{repo}/cache/deep", "#{repo}/cache_store"])
+        %w[cache/deep/a.rb cache_store/b.rb secret.rb secret.rb.rb].each { |file| File.write("#{repo}/#{file}", '') }
+
+        matches =
+          Dir.chdir(repo) { ['.', 'cache/deep'].map { |path| scanner.find_files_matching(path, /\.rb$/, []) } } # rubocop:disable ThreadSafety/DirChdir
+
+        expect(matches).to(match([contain_exactly('./cache_store/b.rb', './secret.rb.rb'), []]))
+      end
+    end
+
     it 'handles permission denied gracefully' do # rubocop:disable RSpec/ExampleLength
       skip 'Cannot test permission denied as root' if Process.uid.zero? # rubocop:disable RSpec/Pending
 

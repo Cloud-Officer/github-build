@@ -33,10 +33,10 @@ module GHB
 
       config[:always_enabled]&.each { |template| templates.add(template) }
 
-      excluded_paths = build_gitignore_excluded_paths
+      files = find_files_matching('.', //, build_gitignore_excluded_paths, max_depth: 5)
 
       config[:extension_detection]&.each do |template_name, detection_config|
-        templates.add(template_name.to_s) if template_detected?(detection_config, excluded_paths)
+        templates.add(template_name.to_s) if template_detected?(detection_config, files)
       end
 
       templates.to_a.sort
@@ -152,19 +152,17 @@ module GHB
       !line.start_with?('!') && CATCH_ALL_PATTERNS.include?(line.rstrip.gsub(%r{\A/+|/+\z}, ''))
     end
 
-    def template_detected?(detection_config, excluded_paths)
-      extension_detected?(detection_config[:extensions], excluded_paths) ||
+    def template_detected?(detection_config, files)
+      extension_detected?(detection_config[:extensions], files) ||
         file_detected?(detection_config[:files]) ||
         package_detected?(detection_config[:packages])
     end
 
-    def extension_detected?(extensions, excluded_paths)
-      return false if extensions.nil?
+    def extension_detected?(extensions, files)
+      return false if extensions.nil? || extensions.empty?
 
-      extensions.any? do |ext|
-        pattern = Regexp.new("\\.#{Regexp.escape(ext)}$")
-        find_files_matching('.', pattern, excluded_paths, max_depth: 5).any?
-      end
+      suffixes = extensions.map { |ext| ".#{ext}" }
+      files.any? { |file| file.end_with?(*suffixes) }
     end
 
     def file_detected?(files)

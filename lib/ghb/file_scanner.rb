@@ -73,15 +73,15 @@ module GHB
       ignored = gitignored_paths
       return false if ignored.empty?
 
-      relative = file_path.delete_prefix('./')
+      path = file_path.delete_prefix('./')
 
-      ignored.any? do |entry|
-        if entry.end_with?('/')
-          directory = entry.chomp('/')
-          relative == directory || relative.start_with?("#{directory}/")
-        else
-          relative == entry
-        end
+      loop do
+        return true if ignored.include?(path) || ignored.include?("#{path}/")
+
+        parent = File.dirname(path)
+        return false if parent == path
+
+        path = parent
       end
     end
 
@@ -92,9 +92,9 @@ module GHB
       entries = output.split("\n")
       entries.map!(&:strip)
       entries.reject!(&:empty?)
-      @gitignored_paths = entries
+      @gitignored_paths = entries.to_set
     rescue StandardError
-      @gitignored_paths = []
+      @gitignored_paths = Set.new
     end
 
     def file_contains?(file, pattern)

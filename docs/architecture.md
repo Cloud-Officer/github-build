@@ -300,8 +300,8 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `excluded_dirs_from_config`: Builds the list of excluded directory patterns from `languages.yaml` by combining `install_dirs` from all dependency entries with the top-level `excluded_dirs`, memoized per instance
 - `excluded_paths_pattern(excluded_paths)`: Builds a single regexp from the caller-supplied exclusion paths (submodules, `--excluded_folders`, the linters config file) and `excluded_dirs_from_config`, so each scanned path is tested once. Each entry is escaped, stripped of a leading `./` and trailing `/`, and matched only as whole path segments, so `app` excludes `./app/` but not `./application/`
 - `find_files_matching(path, pattern, excluded_paths, max_depth:)`: Recursively searches for files matching a regex pattern using `Find.find`, with optional depth limit, a single-pass exclusion test via `excluded_paths_pattern`, and gitignored-path exclusions via `git_ignored?`
-- `git_ignored?(file_path)`: Returns whether a path is ignored by the repo's `.gitignore` (and global/exclude rules), matched relative to the repo root
-- `gitignored_paths`: Computes the git-ignored files and directories once via `git ls-files --others --ignored --exclude-standard --directory` (so real `.gitignore` semantics apply); returns `[]` when git is unavailable or the cwd is not a repository, leaving scanning unfiltered
+- `git_ignored?(file_path)`: Returns whether a path is ignored by the repo's `.gitignore` (and global/exclude rules), matched relative to the repo root, by looking the path and its parent folders up in `gitignored_paths`, so the cost does not grow with the number of ignored entries
+- `gitignored_paths`: Computes the `Set` of git-ignored files and directories once via `git ls-files --others --ignored --exclude-standard --directory` (so real `.gitignore` semantics apply); returns an empty set when git is unavailable or the cwd is not a repository, leaving scanning unfiltered
 - `file_contains?(file, pattern)`: Checks if a file contains a literal string match using `File.foreach`
 - `file_shebang_matches?(file, pattern)`: Matches a file's **first line only** against a regex, so a file is identified as a script by the shape of its shebang (`#!/bin/sh`, `#!/usr/bin/env bash`, `#!/bin/bash -e`) rather than by a fixed substring appearing anywhere in it. Returns `false` for a missing/unreadable file, an empty file, or a binary first line that is not valid UTF-8
 - `atomic_copy_config(source, target)`: Atomically copies a config file using a temp file and rename, with optional transformation via block
@@ -702,7 +702,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 **Key Components:**
 
 - `initialize(context:)`: Accepts a `GHB::BuildContext`
-- `detect_gitignore_templates(config)`: Returns the sorted list of detected gitignore templates
+- `detect_gitignore_templates(config)`: Returns the sorted list of detected gitignore templates, testing every configured extension against one scan of the tree
 - `build_gitignore_excluded_paths`: Builds excluded paths from `languages.yaml` config, submodules, and `--excluded_folders`
 - `uncomment_jetbrains_patterns(content)`: Uncomments JetBrains IDE patterns
 - `comment_conflicting_patterns(content)`: Comments out directory patterns (`bin/`, `lib/`, `var/`) that conflict with common project directories
@@ -1052,7 +1052,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 
 1. Loads detection rules from `config/gitignore.yaml`
 2. Adds always-enabled templates (OS, IDEs)
-3. For each extension detection entry, checks file extensions using `find_files_matching` (with excluded paths combining config-driven directories from `languages.yaml`, submodules, the `--excluded_folders` option, and gitignored paths), specific files that indicate the technology, and package dependencies in manifest files using pure Ruby regex. The extension scan is limited to five directory levels
+3. For each extension detection entry, checks file extensions against one `find_files_matching` scan (with excluded paths combining config-driven directories from `languages.yaml`, submodules, the `--excluded_folders` option, and gitignored paths), specific files that indicate the technology, and package dependencies in manifest files using pure Ruby regex. The extension scan is limited to five directory levels
 4. Fetches templates from gitignore.io API via HTTParty with a 30-second timeout, raising `ConfigError` on a network error or non-200 response, then validates the body with `validate_template!` before anything is written
 5. Applies project-specific modifications (uncomment JetBrains patterns, comment out conflicting directory patterns like `bin/`, `lib/`, `var/`)
 6. Always appends AI assistant ignore patterns (Claude Code, Claude Code skill review artifacts, Cursor, Copilot, OpenAI Codex) and credential-file patterns (`.env*`, `.envrc`, `.npmrc`, private keys, signing certificates and keystores, with `!` exceptions for committable files like `.env.example` and AWS RDS CA bundles) via `detect_custom_pattern_groups` to prevent accidental commits even if the tool isn't actively used, writing them into one sentinel-delimited section (`# BEGIN Managed patterns` / `# END Managed patterns`) whose body carries one blank-line-separated group per tool, so a tool with several ignore rules stays a single commented block
@@ -1104,7 +1104,7 @@ The list is validated on every architecture review for accuracy (Requirements ma
 - Exit codes via `GHB::Status` indicate success (0) or error (1)
 - Transient API failures (5xx, rate limiting, connection timeouts/resets) are retried by `GHB::GitHubAPIClient` before surfacing
 - File operations in `GHB::FileScanner` rescue `Errno::ENOENT` and `Errno::EACCES` for graceful degradation; `file_shebang_matches?` also rescues `ArgumentError` so a binary first line that is not valid UTF-8 is treated as "no shebang" instead of aborting the scan
-- `GHB::FileScanner#gitignored_paths` returns `[]` when git is unavailable or the cwd is not a repository, leaving scanning unfiltered rather than failing
+- `GHB::FileScanner#gitignored_paths` returns an empty set when git is unavailable or the cwd is not a repository, leaving scanning unfiltered rather than failing
 
 ### Logging and Monitoring
 

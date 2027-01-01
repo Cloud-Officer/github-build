@@ -38,6 +38,22 @@ RSpec.describe(GHB::GitignoreRules) do
       expect(rules.detect_gitignore_templates(config)).to(include('ruby'))
     end
 
+    it 'walks the tree once however many extensions are configured' do # rubocop:disable RSpec/ExampleLength,RSpec/MultipleExpectations
+      allow(rules).to(receive(:find_files_matching).and_return(['./app.rb', './src/main.go']))
+
+      config = {
+        extension_detection: {
+          go: { extensions: ['go'] },
+          python: { extensions: %w[py pyi] },
+          ruby: { extensions: %w[erb rb] },
+          web: { extensions: ['b'] }
+        }
+      }
+
+      expect(rules.detect_gitignore_templates(config)).to(eq(%w[go ruby]))
+      expect(rules).to(have_received(:find_files_matching).once)
+    end
+
     it 'includes file-detected templates when specific files exist' do
       allow(File).to(receive(:exist?).with('Gemfile').and_return(true))
 
