@@ -8,7 +8,7 @@ LIBRARY_PROBES = {
   deep_dup: ['Object.new.respond_to?(:deep_dup).to_s', 'true'],
   fileutils: ['defined?(FileUtils).to_s', 'constant'],
   ghb_root: ['defined?(GHB.secrets).to_s', 'method'],
-  psych: ['defined?(Psych).to_s', 'constant']
+  psych: ['defined?(Psych::VERSION).to_s', 'constant']
 }.freeze
 
 GUARDED_FILES = {
