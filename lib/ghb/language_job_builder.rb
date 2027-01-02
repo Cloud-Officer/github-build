@@ -426,6 +426,24 @@ module GHB
       sync_file_version('Gemfile', /^(\s*ruby\s+['"])\d[\w.]*(['"])/, version)
       sync_file_version('Gemfile.lock', /^(RUBY VERSION\r?\n\s+ruby )\S+/, version)
       sync_file_version('Dockerfile', /^(ARG RUBY_VERSION=)\S+/, version)
+      sync_formula_ruby_versions(version)
+    end
+
+    # Homebrew names its versioned Ruby formulae by minor (ruby@4.1), so the patch is dropped.
+    def sync_formula_ruby_versions(version)
+      minor = version[/\A\d+\.\d+/]
+      return unless minor
+
+      Dir.glob('{,Formula/**/}*.rb').each do |file|
+        content = File.read(file)
+        next unless content.match?(/^\s*class\s+\w+\s*<\s*Formula\b/)
+
+        updated = content.gsub(/(['"])ruby@\d+\.\d+\1/) { "#{::Regexp.last_match(1)}ruby@#{minor}#{::Regexp.last_match(1)}" }
+        next if updated == content
+
+        puts("        Updating Ruby version in #{file} to #{minor}...")
+        File.write(file, updated)
+      end
     end
 
     def sync_file_version(file, pattern, version)

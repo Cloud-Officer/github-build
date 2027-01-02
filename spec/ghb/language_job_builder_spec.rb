@@ -1045,6 +1045,66 @@ RSpec.describe(GHB::LanguageJobBuilder) do # rubocop:disable RSpec/MultipleMemoi
     end
   end
 
+  describe '#sync_formula_ruby_versions' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:formula) { "class Soup < Formula\n  depends_on 'ruby@4.0'\n  depends_on \"ruby@4.0\"\n  formula_opt_bin('ruby@4.0')\nend\n" }
+
+    before { allow($stdout).to(receive(:puts)) }
+
+    around do |example|
+      Dir.mktmpdir { |dir| Dir.chdir(dir) { example.run } } # rubocop:disable ThreadSafety/DirChdir
+    end
+
+    def sync(version)
+      builder.__send__(:sync_ruby_version_files, version)
+    end
+
+    it 'moves every versioned Ruby in a formula to the minor of the new version' do
+      File.write('soup.rb', formula)
+      sync('4.1.0')
+
+      expect(File.read('soup.rb')).to(eq(formula.gsub('ruby@4.0', 'ruby@4.1')))
+    end
+
+    it 'updates formulae in the Formula directory' do
+      FileUtils.mkdir_p('Formula/s')
+      File.write('Formula/s/soup.rb', formula)
+      sync('4.1.0')
+
+      expect(File.read('Formula/s/soup.rb')).to(include("depends_on 'ruby@4.1'"))
+    end
+
+    it 'leaves a formula on the unversioned Ruby untouched' do
+      unpinned = "class Soup < Formula\n  depends_on 'ruby'\nend\n"
+      File.write('soup.rb', unpinned)
+      sync('4.1.0')
+
+      expect(File.read('soup.rb')).to(eq(unpinned))
+    end
+
+    it 'leaves Ruby files that are not formulae untouched' do
+      script = "class Soup\n  NAME = 'ruby@4.0'\nend\n"
+      File.write('script.rb', script)
+      sync('4.1.0')
+
+      expect(File.read('script.rb')).to(eq(script))
+    end
+
+    it 'does not rewrite a formula already on the minor' do
+      File.write('soup.rb', formula)
+      allow(File).to(receive(:write))
+      sync('4.0.9')
+
+      expect(File).not_to(have_received(:write))
+    end
+
+    it 'ignores a version without a minor' do
+      File.write('soup.rb', formula)
+      sync('4')
+
+      expect(File.read('soup.rb')).to(eq(formula))
+    end
+  end
+
   describe '#reconcile_version_file' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     let(:ruby_option) { { name: 'ruby-version', value: '4.0.7' }                                         }
     let(:gemfile)     { "source 'https://rubygems.org'\n\nruby '4.0.6'\ngem 'rails'\n"                   }
