@@ -1046,7 +1046,21 @@ RSpec.describe(GHB::LanguageJobBuilder) do # rubocop:disable RSpec/MultipleMemoi
   end
 
   describe '#sync_formula_ruby_versions' do # rubocop:disable RSpec/MultipleMemoizedHelpers
-    let(:formula) { "class Soup < Formula\n  depends_on 'ruby@4.0'\n  depends_on \"ruby@4.0\"\n  formula_opt_bin('ruby@4.0')\nend\n" }
+    let(:formula) do
+      <<~FORMULA
+        class Soup < Formula
+          url 'https://example.com/soup.git',
+              tag: '1.0.0',
+              revision: 'abc'
+          license 'MIT'
+          depends_on 'ruby@4.0'
+          formula_opt_bin("ruby@4.0")
+          "\#{HOMEBREW_PREFIX}/opt/ruby@4.0/bin/ruby"
+        end
+      FORMULA
+    end
+
+    let(:updated_formula) { formula.gsub('ruby@4.0', 'ruby@4.1') }
 
     before { allow($stdout).to(receive(:puts)) }
 
@@ -1058,43 +1072,36 @@ RSpec.describe(GHB::LanguageJobBuilder) do # rubocop:disable RSpec/MultipleMemoi
       builder.__send__(:sync_ruby_version_files, version)
     end
 
-    it 'moves every versioned Ruby in a formula to the minor of the new version' do
-      File.write('soup.rb', formula)
-      sync('4.1.0')
+    %w[soup.rb Formula/s/soup.rb].each do |path|
+      it "moves every versioned Ruby in #{path} to the new minor" do
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, formula)
+        sync('4.1.0')
 
-      expect(File.read('soup.rb')).to(eq(formula.gsub('ruby@4.0', 'ruby@4.1')))
+        expect(File.read(path)).to(eq(updated_formula))
+      end
     end
 
-    it 'updates formulae in the Formula directory' do
-      FileUtils.mkdir_p('Formula/s')
-      File.write('Formula/s/soup.rb', formula)
-      sync('4.1.0')
+    [
+      ['a formula on the unversioned Ruby', 'soup.rb', "class Soup < Formula\n  license 'MIT'\n  depends_on 'ruby'\nend\n"],
+      ['a Ruby file that is not a formula', 'script.rb', "class Soup\n  NAME = 'ruby@4.0'\nend\n"],
+      ['a formula already on the minor', 'soup.rb', "class Soup < Formula\n  license 'MIT'\n  depends_on 'ruby@4.1'\nend\n"],
+      ['a file that is not valid UTF-8', 'latin.rb', "# caf\xE9\n"]
+    ].each do |description, path, content|
+      it "leaves #{description} untouched" do
+        File.binwrite(path, content)
+        sync('4.1.0')
 
-      expect(File.read('Formula/s/soup.rb')).to(include("depends_on 'ruby@4.1'"))
+        expect(File.binread(path)).to(eq(content.b))
+      end
     end
 
-    it 'leaves a formula on the unversioned Ruby untouched' do
-      unpinned = "class Soup < Formula\n  depends_on 'ruby'\nend\n"
-      File.write('soup.rb', unpinned)
-      sync('4.1.0')
+    it 'skips a broken symlink and a folder named like a Ruby file' do
+      File.symlink('missing.rb', 'broken.rb')
+      FileUtils.mkdir_p('folder.rb')
 
-      expect(File.read('soup.rb')).to(eq(unpinned))
-    end
-
-    it 'leaves Ruby files that are not formulae untouched' do
-      script = "class Soup\n  NAME = 'ruby@4.0'\nend\n"
-      File.write('script.rb', script)
-      sync('4.1.0')
-
-      expect(File.read('script.rb')).to(eq(script))
-    end
-
-    it 'does not rewrite a formula already on the minor' do
-      File.write('soup.rb', formula)
-      allow(File).to(receive(:write))
-      sync('4.0.9')
-
-      expect(File).not_to(have_received(:write))
+      expect { sync('4.1.0') }
+        .not_to(raise_error)
     end
 
     it 'ignores a version without a minor' do

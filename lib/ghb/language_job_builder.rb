@@ -435,10 +435,12 @@ module GHB
       return unless minor
 
       Dir.glob('{,Formula/**/}*.rb').each do |file|
-        content = File.read(file)
-        next unless content.match?(/^\s*class\s+\w+\s*<\s*Formula\b/)
+        next unless File.file?(file)
 
-        updated = content.gsub(/(['"])ruby@\d+\.\d+\1/) { "#{::Regexp.last_match(1)}ruby@#{minor}#{::Regexp.last_match(1)}" }
+        content = File.read(file, encoding: Encoding::UTF_8)
+        next unless content.valid_encoding? && content.match?(/^\s*class\s+\w+\s*<\s*Formula\b/)
+
+        updated = content.gsub(/\bruby@\d+\.\d+/, "ruby@#{minor}")
         next if updated == content
 
         puts("        Updating Ruby version in #{file} to #{minor}...")

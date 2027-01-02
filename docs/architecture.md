@@ -462,7 +462,7 @@ github-build is a Ruby CLI tool that automatically generates and updates GitHub 
 - `latest_patch(version_key, file_version)`: Returns the newer patch the language's `latest_patches` lists for the minor of an `X.Y.Z` version, or `nil`
 - `validate_relaxed_version_keys(languages)`: Raises `ConfigError` when `--no_strict_version_check` names a key that is neither a language short name nor a service
 - `sync_ruby_version_files(version)` / `sync_file_version(file, pattern, version)`: In strict mode, or when `.ruby-version` was moved to a newer patch, propagate the `.ruby-version` value into the `ruby` line of `Gemfile`, the `RUBY VERSION` block of `Gemfile.lock` and an `ARG RUBY_VERSION=` line of `Dockerfile`, so a pinned Ruby cannot drift from the version file
-- `sync_formula_ruby_versions(version)`: Called by `sync_ruby_version_files`; in a Homebrew tap, moves every quoted `ruby@X.Y` in the formulae (`*.rb` and `Formula/**/*.rb` declaring a `Formula` subclass) to the major and minor of `.ruby-version`. An unversioned `ruby` is left alone
+- `sync_formula_ruby_versions(version)`: Called by `sync_ruby_version_files`; in a Homebrew tap, moves every `ruby@X.Y` in the formulae (`*.rb` and `Formula/**/*.rb` declaring a `Formula` subclass) to the major and minor of `.ruby-version`. An unversioned `ruby` is left alone
 - `merge_env_option(setup_options, option, version_key)`: Stores a setup option as a workflow-level `env` value referenced from the Setup step; on a mismatch with the recommended value, strict mode updates only `*VERSION*` variables and otherwise the existing value is kept with a warning
 
 **Constants:**
