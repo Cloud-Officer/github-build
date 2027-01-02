@@ -1045,6 +1045,73 @@ RSpec.describe(GHB::LanguageJobBuilder) do # rubocop:disable RSpec/MultipleMemoi
     end
   end
 
+  describe '#sync_formula_ruby_versions' do # rubocop:disable RSpec/MultipleMemoizedHelpers
+    let(:formula) do
+      <<~FORMULA
+        class Soup < Formula
+          url 'https://example.com/soup.git',
+              tag: '1.0.0',
+              revision: 'abc'
+          license 'MIT'
+          depends_on 'ruby@4.0'
+          formula_opt_bin("ruby@4.0")
+          "\#{HOMEBREW_PREFIX}/opt/ruby@4.0/bin/ruby"
+        end
+      FORMULA
+    end
+
+    let(:updated_formula) { formula.gsub('ruby@4.0', 'ruby@4.1') }
+
+    before { allow($stdout).to(receive(:puts)) }
+
+    around do |example|
+      Dir.mktmpdir { |dir| Dir.chdir(dir) { example.run } } # rubocop:disable ThreadSafety/DirChdir
+    end
+
+    def sync(version)
+      builder.__send__(:sync_ruby_version_files, version)
+    end
+
+    %w[soup.rb Formula/s/soup.rb].each do |path|
+      it "moves every versioned Ruby in #{path} to the new minor" do
+        FileUtils.mkdir_p(File.dirname(path))
+        File.write(path, formula)
+        sync('4.1.0')
+
+        expect(File.read(path)).to(eq(updated_formula))
+      end
+    end
+
+    [
+      ['a formula on the unversioned Ruby', 'soup.rb', "class Soup < Formula\n  license 'MIT'\n  depends_on 'ruby'\nend\n"],
+      ['a Ruby file that is not a formula', 'script.rb', "class Soup\n  NAME = 'ruby@4.0'\nend\n"],
+      ['a formula already on the minor', 'soup.rb', "class Soup < Formula\n  license 'MIT'\n  depends_on 'ruby@4.1'\nend\n"],
+      ['a file that is not valid UTF-8', 'latin.rb', "# caf\xE9\n"]
+    ].each do |description, path, content|
+      it "leaves #{description} untouched" do
+        File.binwrite(path, content)
+        sync('4.1.0')
+
+        expect(File.binread(path)).to(eq(content.b))
+      end
+    end
+
+    it 'skips a broken symlink and a folder named like a Ruby file' do
+      File.symlink('missing.rb', 'broken.rb')
+      FileUtils.mkdir_p('folder.rb')
+
+      expect { sync('4.1.0') }
+        .not_to(raise_error)
+    end
+
+    it 'ignores a version without a minor' do
+      File.write('soup.rb', formula)
+      sync('4')
+
+      expect(File.read('soup.rb')).to(eq(formula))
+    end
+  end
+
   describe '#reconcile_version_file' do # rubocop:disable RSpec/MultipleMemoizedHelpers
     let(:ruby_option) { { name: 'ruby-version', value: '4.0.7' }                                         }
     let(:gemfile)     { "source 'https://rubygems.org'\n\nruby '4.0.6'\ngem 'rails'\n"                   }
